@@ -14,39 +14,57 @@ class InferenceEngine:
         self._load_model()
 
     def _load_model(self):
-        """Nạp model từ file .h5"""
+        """Load AI model from .h5 file"""
         try:
             import tensorflow as tf
             self.model = tf.keras.models.load_model(self.model_path)
-            print(f"✅ Model nạp thành công: {self.model_path}")
+            print(f"✅ Model loaded: {self.model_path}")
         except Exception as e:
-            print(f"⚠️  Chưa có model. Chạy ở chế độ DEMO: {e}")
+            print(f"⚠️  Model not found. Running in DEMO mode: {e}")
             self.model = None
 
     def predict(self, frame: np.ndarray) -> dict:
         """
-        Nhận diện lỗi trên một frame ảnh.
+        Predict defect status for a single camera frame.
+
+        Args:
+            frame: BGR numpy array from OpenCV (HxWx3)
         Returns:
             dict: {status: "OK"|"FAIL", confidence: float, bbox: list|None}
         """
         if self.model is None:
-            # DEMO mode: trả về ngẫu nhiên để Thành viên C test UI
+            # DEMO mode: random output for UI development
             import random
             status = random.choice(["OK", "FAIL"])
             conf = round(random.uniform(0.70, 0.99), 2)
             return {"status": status, "confidence": conf, "bbox": None}
 
-        # Tiền xử lý ảnh
-        import cv2
-        resized = cv2.resize(frame, self.input_size)
-        normalized = resized / 255.0
-        batch = np.expand_dims(normalized, axis=0)
+        try:
+            import cv2
+            from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
 
-        # Dự đoán
-        prediction = self.model.predict(batch, verbose=0)[0][0]
-        status = "OK" if prediction >= self.threshold else "FAIL"
-        return {
-            "status": status,
-            "confidence": round(float(prediction), 4),
-            "bbox": None  # TODO: Thành viên A bổ sung XAI Bounding Box
-        }
+            # FIX #3: Correct preprocessing pipeline for MobileNetV2
+            # Step 1: Resize to model input size
+            resized = cv2.resize(frame, self.input_size)
+
+            # Step 2: Convert BGR → RGB (OpenCV uses BGR, model expects RGB)
+            rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+
+            # Step 3: Apply MobileNetV2-specific preprocessing (scales to [-1, 1])
+            batch = np.expand_dims(rgb.astype(np.float32), axis=0)
+            batch = preprocess_input(batch)
+
+            # Predict
+            prediction = self.model.predict(batch, verbose=0)[0][0]
+            status = "OK" if prediction >= self.threshold else "FAIL"
+
+            return {
+                "status": status,
+                "confidence": round(float(prediction), 4),
+                "bbox": None  # TODO: Thành viên A bổ sung XAI Grad-CAM
+            }
+
+        except Exception as e:
+            # FIX #8: Graceful error handling — don't crash the app
+            print(f"⚠️ Inference error: {e}")
+            return {"status": "ERROR", "confidence": 0.0, "bbox": None}
