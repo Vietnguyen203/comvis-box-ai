@@ -1,0 +1,28 @@
+# ============================================================
+# Comvis Box AI — Central Configuration
+# Chỉnh sửa file này để thay đổi cấu hình, không cần sửa code
+# ============================================================
+
+system:
+  name: "Comvis Box AI"
+  version: "1.0.0"
+  mode: "development"       # development | production
+  log_file: "logs/history.csv"
+  defect_dir: "logs/defect_images/"
+
+camera:
+  source: 0                 # 0 = Webcam mặc định | "http://IP:PORT/video" = IP Cam
+  width: 1280
+  height: 720
+  fps: 30
+
+model:
+  path: "models/box_detector_v1.h5"
+  input_size: [224, 224]
+  confidence_threshold: 0.85  # > 0.85 = OK | < 0.85 = FAIL
+
+industrial:
+  enable_arduino: false     # Bật khi kết nối Arduino thực tế
+  port: "COM3"
+  baudrate: 9600
+  pulse_duration: 0.5       # Giây (thời gian đẩy piston)
