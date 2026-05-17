@@ -16,9 +16,12 @@ env/
 # Dataset & Models (quá nặng, không push lên Git)
 data/raw/
 data/processed/
+data/split/
 models/*.h5
+models/*.keras
 models/*.tflite
 models/*.pt
+
 
 # Logs (dữ liệu vận hành, không push)
 logs/
