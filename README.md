@@ -21,6 +21,15 @@ pip install -r requirements.txt
 python main.py
 ```
 
+---
+
+## 🔬 Hướng Dẫn Tái Lập Hệ Thống (Reproducibility)
+Để tái lập 100% kết quả huấn luyện, xử lý dữ liệu và cấu hình y hệt máy gốc (đạt **92.45% Accuracy**), vui lòng đọc và làm theo hướng dẫn từng bước chi tiết tại:
+👉 **[REPRODUCTION_GUIDE.md](file:///d:/money/2-Comvis%20Box/comvis-box/REPRODUCTION_GUIDE.md)**
+
+---
+
+
 ## 📁 Cấu trúc thư mục
 
 ```
