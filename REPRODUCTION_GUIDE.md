@@ -97,6 +97,32 @@ uv run scripts/train_model.py
     * Biểu đồ học tập: `report/screenshots/ch4_accuracy_loss_curve.png`
     * Biểu đồ ma trận nhầm lẫn: `report/screenshots/ch4_confusion_matrix.png`
 
+### 6️⃣ Đánh giá chuyên sâu trên tập Test niêm phong (Sealed Test Set Evaluation)
+```powershell
+uv run scripts/evaluate_model.py
+```
+*   **Mục đích:** Đánh giá độ chính xác thực tế của model trên tập dữ liệu Test niêm phong 596 ảnh chưa từng thấy trong quá trình train và mô phỏng tối ưu hóa ngưỡng để đạt điểm ngọt công nghiệp (Sweet Spot).
+*   **Kết quả mong đợi:**
+    * Đồ thị Confusion Matrix tập Test: `report/screenshots/ch4_confusion_matrix_test.png`
+    * Đường cong ROC & chỉ số AUC-ROC: `report/screenshots/ch4_roc_curve.png`
+    * Bảng Tuning ngưỡng lỗi (FAIL class Precision/Recall) hiển thị trên console.
+
+### 7️⃣ Phân tích lỗi sâu (Error Analysis)
+```powershell
+uv run scripts/error_analysis.py
+```
+*   **Mục đích:** Quét tập Test, lọc ra các ảnh đoán sai (Bỏ sót lỗi FN và Báo động giả FP) để trực quan hóa dưới dạng lưới ảnh có viền màu nổi bật để phân tích nguyên nhân lỗi bằng mắt thường.
+*   **Kết quả mong đợi:**
+    * Lưới ảnh phân tích lỗi: `report/screenshots/ch4_error_analysis.png`
+
+### 8️⃣ Giải thích quyết định AI bằng Grad-CAM (Explainable AI - XAI)
+```powershell
+uv run scripts/generate_gradcam.py
+```
+*   **Mục đích:** Định vị trực quan vùng móp méo lỗi trên ảnh gốc bằng cách đè bản đồ nhiệt kích hoạt (Activation Heatmap) từ lớp tích chập cuối cùng và tự động khoanh vùng Bounding Box quanh vị trí lỗi.
+*   **Kết quả mong đợi:**
+    * Lưới ảnh đối chiếu 4 cột (Gốc | Heatmap | Overlay | Auto BBox): `report/screenshots/ch4_gradcam_result.png`
+
 ---
 
 ## 🎯 Bước 4: Xác Minh Kết Quả (Verification Criteria)
