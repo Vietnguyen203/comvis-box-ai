@@ -4,7 +4,6 @@ Ghi lịch sử quét sản phẩm vào file CSV và lưu ảnh lỗi.
 """
 import csv
 import os
-import shutil
 from datetime import datetime
 
 
@@ -19,6 +18,7 @@ class Logger:
         self.ok_dir = os.path.join(os.path.dirname(normalized_defect_dir), "ok_images")
         self._product_counter = 0
         self._ensure_files()
+        self._product_counter = self._load_last_product_counter()
 
     def _ensure_files(self):
         """Tạo file CSV và các thư mục lưu ảnh nếu chưa tồn tại."""
@@ -29,6 +29,24 @@ class Logger:
             with open(self.log_file, "w", newline="", encoding="utf-8") as f:
                 writer = csv.DictWriter(f, fieldnames=self.COLUMNS)
                 writer.writeheader()
+
+    def _load_last_product_counter(self) -> int:
+        """Khôi phục mã sản phẩm lớn nhất đã ghi để tránh trùng ID giữa các phiên chạy app."""
+        max_counter = 0
+        try:
+            with open(self.log_file, "r", newline="", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    product_id = (row.get("product_id") or "").strip()
+                    if len(product_id) < 2 or product_id[0].upper() != "P":
+                        continue
+                    try:
+                        max_counter = max(max_counter, int(product_id[1:]))
+                    except ValueError:
+                        continue
+        except FileNotFoundError:
+            return 0
+        return max_counter
 
     def log(self, result: dict, frame=None) -> str:
         """

@@ -41,6 +41,14 @@ class App(ctkinter.CTk):
         
         # Buffer bầu chọn đa khung hình (Multi-frame Voting)
         self.voting_buffer = collections.deque(maxlen=5)
+
+        # Cảm biến hiện diện phần mềm trong ROI: chỉ gọi AI khi có vật thể đủ lớn đi vào vùng quét
+        self.bg_frame_roi = None
+        self.roi_width = config.get("vision", {}).get("roi_width", 300)
+        self.roi_height = config.get("vision", {}).get("roi_height", 300)
+        self.presence_min_area = config.get("vision", {}).get("presence_min_area", 12000)
+        self.presence_small_area = config.get("vision", {}).get("presence_small_area", 1000)
+        self.presence_diff_threshold = config.get("vision", {}).get("presence_diff_threshold", 25)
         
         # Cơ chế Cooldown tránh kích hoạt gạt liên tục cho cùng 1 hộp lỗi
         self.last_reject_time = 0
@@ -289,6 +297,8 @@ class App(ctkinter.CTk):
         if not self.is_scanning:
             if self.camera.open():
                 self.is_scanning = True
+                self.bg_frame_roi = None
+                self.voting_buffer.clear()
                 self.btn_start.configure(state="disabled")
                 self.btn_stop.configure(state="normal")
                 self.lbl_status_badge.configure(
@@ -305,6 +315,8 @@ class App(ctkinter.CTk):
         """Tạm dừng quét sản phẩm."""
         if self.is_scanning:
             self.is_scanning = False
+            self.bg_frame_roi = None
+            self.voting_buffer.clear()
             self.camera.close()
             self.btn_start.configure(state="normal")
             self.btn_stop.configure(state="disabled")
@@ -324,12 +336,36 @@ class App(ctkinter.CTk):
         if success and frame is not None:
             # Xác định tọa độ Vùng nhận diện trung tâm (ROI Box)
             h, w, _ = frame.shape
-            box_w, box_h = 300, 300
+            box_w, box_h = min(self.roi_width, w), min(self.roi_height, h)
             x1, y1 = (w - box_w) // 2, (h - box_h) // 2
             x2, y2 = x1 + box_w, y1 + box_h
             
             # Cắt ảnh vùng nhận diện ROI (Crop to ROI) để triệt tiêu nhiễu nền (mặt người, tủ sách...)
             roi_frame = frame[y1:y2, x1:x2]
+
+            presence_status, presence_area = self._detect_roi_presence(roi_frame)
+            if presence_status != "INSPECTING":
+                self.voting_buffer.clear()
+                hud_color = (128, 128, 128) if presence_status == "WAITING" else (0, 165, 255)
+                hud_label = "AI STATUS: WAITING FOR PRODUCT" if presence_status == "WAITING" else "AI STATUS: OBJECT TOO SMALL"
+                cv2.rectangle(frame, (x1, y1), (x2, y2), hud_color, 2)
+                cv2.putText(frame, hud_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, hud_color, 2)
+                cv2.putText(frame, f"ROI motion area: {presence_area:.0f}", (x1, y2 + 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, hud_color, 2)
+                self.card_perf.configure(text="AI idle (0 FPS)")
+                self.lbl_status_badge.configure(
+                    text="⏳ ĐANG CHỜ SẢN PHẨM",
+                    text_color="#B0BEC5",
+                    fg_color="#263238"
+                )
+                self._render_video_frame(frame)
+                self.after(33, self._update_video_feed)
+                return
+
+            self.lbl_status_badge.configure(
+                text="🟢 ĐANG KIỂM TRA SẢN PHẨM",
+                text_color="#4CAF50",
+                fg_color="#0A2F0A"
+            )
             
             # 1. Chạy suy luận AI CHỈ TRÊN VÙNG ROI CẮT ĐƯỢC
             start_time = time.time()
@@ -407,17 +443,46 @@ class App(ctkinter.CTk):
             self._update_stats_ui()
 
             # 5. Chuyển đổi OpenCV Frame ➔ PIL ImageTk để hiển thị trên Label Tkinter
-            frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-            # Resize để khớp khung hiển thị 800x450
-            img_pil = Image.fromarray(frame_rgb)
-            img_pil = img_pil.resize((760, 420), Image.Resampling.LANCZOS)
-            
-            img_tk = ImageTk.PhotoImage(image=img_pil)
-            self.lbl_video.img_tk = img_tk
-            self.lbl_video.configure(image=img_tk, text="")
+            self._render_video_frame(frame)
             
         # Lặp lại sau 33ms (đạt xấp xỉ ~30 FPS)
         self.after(33, self._update_video_feed)
+
+    def _detect_roi_presence(self, roi_frame):
+        """Phát hiện ROI có sản phẩm đủ lớn hay chỉ là nền trống/vật nhỏ."""
+        gray = cv2.cvtColor(roi_frame, cv2.COLOR_BGR2GRAY)
+        gray = cv2.GaussianBlur(gray, (21, 21), 0)
+
+        if self.bg_frame_roi is None:
+            self.bg_frame_roi = gray.copy().astype("float")
+            return "WAITING", 0
+
+        bg_uint8 = cv2.convertScaleAbs(self.bg_frame_roi)
+        diff = cv2.absdiff(bg_uint8, gray)
+        _, thresh = cv2.threshold(diff, self.presence_diff_threshold, 255, cv2.THRESH_BINARY)
+        thresh = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, None, iterations=2)
+        thresh = cv2.dilate(thresh, None, iterations=2)
+
+        contours, _ = cv2.findContours(thresh, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        largest_area = max((cv2.contourArea(c) for c in contours), default=0)
+
+        if largest_area >= self.presence_min_area:
+            return "INSPECTING", largest_area
+
+        cv2.accumulateWeighted(gray, self.bg_frame_roi, 0.05)
+        if largest_area >= self.presence_small_area:
+            return "OBJECT_TOO_SMALL", largest_area
+        return "WAITING", 0
+
+    def _render_video_frame(self, frame):
+        """Hiển thị frame OpenCV lên khung video Tkinter."""
+        frame_rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        img_pil = Image.fromarray(frame_rgb)
+        img_pil = img_pil.resize((760, 420), Image.Resampling.LANCZOS)
+
+        img_tk = ImageTk.PhotoImage(image=img_pil)
+        self.lbl_video.img_tk = img_tk
+        self.lbl_video.configure(image=img_tk, text="")
 
     def _update_stats_ui(self):
         """Cập nhật các chỉ số hiển thị trên thẻ thống kê."""
@@ -508,6 +573,7 @@ class App(ctkinter.CTk):
             self.fail_count = 0
             self.inference_times.clear()
             self.voting_buffer.clear()
+            self.bg_frame_roi = None
             self.history_data.clear()
             
             # Cập nhật hiển thị lên UI lập tức
