@@ -19,11 +19,11 @@ camera:
 model:
   path: "models/box_defect_model_optimized_fp16.tflite"
   input_size: [224, 224]
-  confidence_threshold: 0.65  # OK >= 0.65 = OK (Precision FAIL=100.0%, Recall FAIL=95.14%)
+  confidence_threshold: 0.75  # OK >= 0.65 = OK (Precision FAIL=100.0%, Recall FAIL=95.14%)
 
 vision:
-  roi_width: 420                 # Chiều rộng vùng quét trung tâm; tăng/giảm để bao trọn hộp khi demo
-  roi_height: 420                # Chiều cao vùng quét trung tâm; nên giữ gần vuông vì model train ảnh vuông
+  roi_width: 500                 # Chiều rộng vùng quét trung tâm; tăng/giảm để bao trọn hộp khi demo
+  roi_height: 500                # Chiều cao vùng quét trung tâm; nên giữ gần vuông vì model train ảnh vuông
   presence_min_area: 12000      # Vật thể đủ lớn trong ROI mới kích hoạt AI
   presence_small_area: 1000     # Vật nhỏ hơn ngưỡng này được xem như nhiễu nền
   presence_diff_threshold: 25   # Ngưỡng chênh lệch pixel so với nền ROI
