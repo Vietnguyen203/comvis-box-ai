@@ -17,9 +17,9 @@ camera:
   fps: 30
 
 model:
-  path: "models/box_detector_v1.h5"
+  path: "models/box_defect_model_optimized_fp16.tflite"
   input_size: [224, 224]
-  confidence_threshold: 0.85  # > 0.85 = OK | < 0.85 = FAIL
+  confidence_threshold: 0.65  # OK >= 0.65 = OK (Precision FAIL=100.0%, Recall FAIL=95.14%)
 
 industrial:
   enable_arduino: false     # Bật khi kết nối Arduino thực tế

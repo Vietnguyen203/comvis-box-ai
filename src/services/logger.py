@@ -13,13 +13,17 @@ class Logger:
 
     def __init__(self, config: dict):
         self.log_file = config["system"]["log_file"]
-        self.defect_dir = config["system"]["defect_dir"]
+        # Chuẩn hóa đường dẫn để loại bỏ dấu gạch chéo cuối dòng (trailing slash) tránh lỗi lồng thư mục
+        normalized_defect_dir = os.path.normpath(config["system"]["defect_dir"])
+        self.defect_dir = normalized_defect_dir
+        self.ok_dir = os.path.join(os.path.dirname(normalized_defect_dir), "ok_images")
         self._product_counter = 0
         self._ensure_files()
 
     def _ensure_files(self):
-        """Tạo file CSV và thư mục lưu ảnh lỗi nếu chưa tồn tại."""
+        """Tạo file CSV và các thư mục lưu ảnh nếu chưa tồn tại."""
         os.makedirs(self.defect_dir, exist_ok=True)
+        os.makedirs(self.ok_dir, exist_ok=True)
         os.makedirs(os.path.dirname(self.log_file), exist_ok=True)
         if not os.path.exists(self.log_file):
             with open(self.log_file, "w", newline="", encoding="utf-8") as f:
@@ -28,10 +32,10 @@ class Logger:
 
     def log(self, result: dict, frame=None) -> str:
         """
-        Ghi một bản ghi vào CSV.
+        Ghi một bản ghi vào CSV và lưu ảnh sản phẩm.
         Args:
             result: dict từ InferenceEngine.predict()
-            frame: numpy array ảnh hiện tại (để lưu nếu là FAIL)
+            frame: numpy array ảnh hiện tại (để lưu làm minh chứng)
         Returns:
             product_id (string)
         """
@@ -40,11 +44,14 @@ class Logger:
         product_id = f"P{self._product_counter:05d}"
         image_path = ""
 
-        # Lưu ảnh nếu là hàng FAIL
-        if result["status"] == "FAIL" and frame is not None:
+        # Lưu ảnh sản phẩm thực tế vào thư mục tương ứng
+        if frame is not None:
             import cv2
             img_name = f"{product_id}_{datetime.now().strftime('%H%M%S')}.jpg"
-            image_path = os.path.join(self.defect_dir, img_name)
+            if result["status"] == "FAIL":
+                image_path = os.path.join(self.defect_dir, img_name)
+            else:
+                image_path = os.path.join(self.ok_dir, img_name)
             cv2.imwrite(image_path, frame)
 
         row = {
