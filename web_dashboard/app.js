@@ -1,0 +1,101 @@
+const statusBadge = document.querySelector("#statusBadge");
+const pipelineState = document.querySelector("#pipelineState");
+const statusMessage = document.querySelector("#statusMessage");
+const historyBody = document.querySelector("#historyBody");
+
+const statusClassMap = {
+  OK: "status-ok",
+  FAIL: "status-fail",
+  UNKNOWN: "status-unknown",
+  OBJECT_TOO_SMALL: "status-unknown",
+  WAITING: "status-waiting",
+  INSPECTING: "status-inspecting",
+  RUNNING: "status-inspecting",
+  STOPPED: "status-stopped",
+  ERROR: "status-error",
+};
+
+async function api(path, options = {}) {
+  const response = await fetch(path, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  if (!response.ok) {
+    throw new Error(`${path} failed with ${response.status}`);
+  }
+  return response.json();
+}
+
+function setStatus(status) {
+  statusBadge.className = `status ${statusClassMap[status] || "status-stopped"}`;
+  statusBadge.textContent = status || "STOPPED";
+}
+
+async function refreshStatus() {
+  const data = await api("/api/status");
+  setStatus(data.status);
+  pipelineState.textContent = data.pipeline_state || "-";
+  statusMessage.textContent = data.message || "";
+}
+
+async function refreshMetrics() {
+  const data = await api("/api/metrics");
+  document.querySelector("#totalMetric").textContent = data.total;
+  document.querySelector("#okMetric").textContent = data.ok_count;
+  document.querySelector("#failMetric").textContent = data.fail_count;
+  document.querySelector("#passRateMetric").textContent = `${data.pass_rate.toFixed(2)}%`;
+  document.querySelector("#fpsMetric").textContent = data.fps.toFixed(1);
+  document.querySelector("#latencyMetric").textContent = `${data.avg_latency_ms.toFixed(2)} ms`;
+}
+
+async function refreshHistory() {
+  const rows = await api("/api/history?limit=20");
+  if (!rows.length) {
+    historyBody.innerHTML = `<tr><td colspan="5" class="empty">No records yet.</td></tr>`;
+    return;
+  }
+
+  historyBody.innerHTML = rows
+    .reverse()
+    .map((row) => {
+      const resultClass = row.result === "OK" ? "result-ok" : "result-fail";
+      return `
+        <tr>
+          <td>${row.timestamp}</td>
+          <td>${row.product_id}</td>
+          <td><span class="${resultClass}">${row.result}</span></td>
+          <td>${Number(row.confidence).toFixed(4)}</td>
+          <td>${row.image_path || "-"}</td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+async function refreshAll() {
+  try {
+    await Promise.all([refreshStatus(), refreshMetrics(), refreshHistory()]);
+  } catch (error) {
+    setStatus("ERROR");
+    statusMessage.textContent = error.message;
+  }
+}
+
+async function postCommand(path) {
+  try {
+    const result = await api(path, { method: "POST" });
+    statusMessage.textContent = result.path ? `${result.message}: ${result.path}` : result.message;
+    await refreshAll();
+  } catch (error) {
+    setStatus("ERROR");
+    statusMessage.textContent = error.message;
+  }
+}
+
+document.querySelector("#startBtn").addEventListener("click", () => postCommand("/api/start"));
+document.querySelector("#stopBtn").addEventListener("click", () => postCommand("/api/stop"));
+document.querySelector("#resetBtn").addEventListener("click", () => postCommand("/api/reset"));
+document.querySelector("#exportBtn").addEventListener("click", () => postCommand("/api/export"));
+
+refreshAll();
+setInterval(refreshAll, 2000);
