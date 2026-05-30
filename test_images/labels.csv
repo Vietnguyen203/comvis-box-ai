@@ -1,0 +1,9 @@
+filename,expected_gate,expected_ai,notes
+1.png,VALID_BOX,OK,closed intact box
+2.png,VALID_BOX,FAIL,crushed side
+3.png,VALID_BOX,FAIL,open and torn box
+4.png,VALID_BOX,FAIL,wrinkled/crushed box
+5.png,VALID_BOX,FAIL,severely torn box
+6.png,VALID_BOX,FAIL,deformed box
+7.png,VALID_BOX,FAIL,collapsed/open box
+8.png,VALID_BOX,FAIL,torn hole

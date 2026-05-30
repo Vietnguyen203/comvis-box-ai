@@ -1,0 +1,9 @@
+filename,presence,presence_area,box_gate,box_gate_reason,coverage,aspect_ratio,rectangularity,ai_result,defect_type,ok_probability,expected_gate,expected_ai,check,debug_path,notes
+1.png,INSPECTING,249001,VALID_BOX,passed,0.1904,0.5860,0.6071,OK,None,0.9987,VALID_BOX,OK,PASS,report\screenshots\image_pipeline_debug\1_debug.jpg,closed intact box
+2.png,INSPECTING,249001,VALID_BOX,passed,0.4747,0.7235,0.1481,FAIL,Crushed,0.1261,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\2_debug.jpg,crushed side
+3.png,INSPECTING,241331,VALID_BOX,passed,0.5284,0.6950,0.0588,FAIL,None,0.7310,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\3_debug.jpg,open and torn box
+4.png,INSPECTING,249001,VALID_BOX,passed,0.1556,1.6842,0.4094,FAIL,Torn,0.6300,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\4_debug.jpg,wrinkled/crushed box
+5.png,INSPECTING,249001,VALID_BOX,passed,1.0000,1.0000,0.2034,FAIL,Crushed,0.2546,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\5_debug.jpg,severely torn box
+6.png,INSPECTING,248998,VALID_BOX,passed,0.0807,0.6667,0.2308,FAIL,Crushed,0.0129,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\6_debug.jpg,deformed box
+7.png,INSPECTING,249001,VALID_BOX,passed,0.1308,1.4932,0.1120,FAIL,None,0.2529,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\7_debug.jpg,collapsed/open box
+8.png,INSPECTING,249001,VALID_BOX,passed,0.9420,0.9420,0.1941,FAIL,None,0.2411,VALID_BOX,FAIL,PASS,report\screenshots\image_pipeline_debug\8_debug.jpg,torn hole

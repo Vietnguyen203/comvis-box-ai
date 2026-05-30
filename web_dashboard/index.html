@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Comvis Box AI - Web Monitoring Dashboard</title>
+    <link rel="stylesheet" href="/static/styles.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">Comvis Box AI</p>
+          <h1>Web Monitoring Dashboard</h1>
+        </div>
+        <div id="statusBadge" class="status status-stopped">STOPPED</div>
+      </header>
+
+      <section class="workspace">
+        <section class="video-panel">
+          <img id="videoFeed" src="/api/video_feed" alt="Live camera stream" />
+        </section>
+
+        <aside class="side-panel">
+          <div class="controls">
+            <button id="startBtn" class="btn primary">Start</button>
+            <button id="stopBtn" class="btn danger">Stop</button>
+            <button id="resetBtn" class="btn">Reset</button>
+            <button id="exportBtn" class="btn">Export Excel</button>
+          </div>
+
+          <div class="status-card">
+            <p class="label">Pipeline</p>
+            <p id="pipelineState" class="value">-</p>
+            <p id="statusMessage" class="muted">Backend is stopped.</p>
+          </div>
+
+          <div class="metrics-grid">
+            <div class="metric">
+              <span>Total</span>
+              <strong id="totalMetric">0</strong>
+            </div>
+            <div class="metric ok">
+              <span>OK</span>
+              <strong id="okMetric">0</strong>
+            </div>
+            <div class="metric fail">
+              <span>FAIL</span>
+              <strong id="failMetric">0</strong>
+            </div>
+            <div class="metric">
+              <span>Pass Rate</span>
+              <strong id="passRateMetric">0%</strong>
+            </div>
+            <div class="metric">
+              <span>FPS</span>
+              <strong id="fpsMetric">0</strong>
+            </div>
+            <div class="metric">
+              <span>Latency</span>
+              <strong id="latencyMetric">0 ms</strong>
+            </div>
+          </div>
+        </aside>
+      </section>
+
+      <section class="history-panel">
+        <div class="section-header">
+          <h2>Inspection History</h2>
+          <span>Latest 20 records</span>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Time</th>
+              <th>Product ID</th>
+              <th>Result</th>
+              <th>Defect Type</th>
+              <th>Confidence</th>
+              <th>Image</th>
+            </tr>
+          </thead>
+          <tbody id="historyBody">
+            <tr>
+              <td colspan="6" class="empty">No records yet.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

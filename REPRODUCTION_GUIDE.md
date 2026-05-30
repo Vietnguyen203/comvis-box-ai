@@ -125,6 +125,60 @@ uv run scripts/generate_gradcam.py
 
 ---
 
+## 💥 Bước 3.5: Quy trình Tái Lập Mô Hình Đa Lớp (Phase 5.2 Multiclass Pipeline)
+*Chạy các lệnh dưới đây tại thư mục gốc `comvis-box/` sau khi đã hoàn thành các bước tiền xử lý ở Bước 3.*
+
+### 1️⃣ Phân cụm tự động bằng trí tuệ nhân tạo (AI Auto-Clustering)
+```powershell
+uv run scripts/auto_cluster.py
+```
+*   **Mục đích:** Trích xuất vector đặc trưng 1280 chiều từ MobileNetV2 của 2.329 ảnh lỗi `FAIL` gốc, sau đó áp dụng K-Means Clustering để tự động gán nhãn chúng vào 3 thư mục khuyết tật chi tiết: `Torn`, `Crushed`, `Dirty`.
+*   **Kết quả mong đợi:** 
+    * Tạo thư mục dữ liệu đa lớp gốc tại `data/raw_multiclass/` chứa 3 thư mục lỗi tương ứng.
+    * Sinh các tệp ảnh lưới minh chứng phân cụm tại: `report/screenshots/clusters/cluster_X_samples.png`.
+
+### 2️⃣ Chuẩn hóa dữ liệu đa lớp (Multiclass Data Prep)
+```powershell
+uv run scripts/prepare_multiclass.py
+```
+*   **Mục đích:** Đồng bộ 1.643 ảnh hộp `OK` đạt chuẩn, chuyển toàn bộ ảnh sang hệ màu **RGB** và resize chuẩn **224x224** cho **3.972 ảnh** đa lớp sạch.
+*   **Kết quả mong đợi:** Tạo thư mục dữ liệu đã tiền xử lý tại `data/processed_multiclass/` gồm 4 lớp: `OK`, `Crushed`, `Torn`, `Dirty`.
+
+### 3️⃣ Chia tập dữ liệu đa lớp phân tầng (Stratified Multiclass Split)
+```powershell
+uv run scripts/split_multiclass.py
+```
+*   **Mục đích:** Thực hiện phân tách tập dữ liệu đa lớp phân tầng tỉ lệ vàng **70% Train / 15% Val / 15% Test** giữ nguyên tỉ lệ phân phối của từng loại khuyết tật.
+*   **Kết quả mong đợi:** Tạo thư mục dữ liệu chia tập tại `data/split_multiclass/` (Train: 2780, Val: 596, Test: 596 ảnh).
+
+### 4️⃣ Huấn luyện Mô hình Đa lớp (Multiclass Training Core)
+```powershell
+uv run scripts/train_multiclass.py
+```
+*   **Mục đích:** Tiến hành huấn luyện mô hình đa lớp Transfer Learning kết hợp fine-tuning sâu base MobileNetV2 Softmax 4 đầu ra (với Cosine Learning Rate Decay, Label Smoothing và Early Stopping).
+*   **Kết quả mong đợi:** 
+    * Đạt độ chính xác Validation Accuracy khoảng **93.12%**.
+    * Xuất file mô hình đa lớp gốc tại: `models/box_defect_model_multiclass.h5`
+    * Sinh đồ thị học tập tại: `report/screenshots/multiclass/multiclass_training_curves.png`
+    * Sinh ma trận nhầm lẫn 4x4 tại: `report/screenshots/multiclass/multiclass_confusion_matrix.png`
+
+### 5️⃣ Nén và Tối ưu hóa cho Biên (Float16 Quantization)
+```powershell
+uv run scripts/compress_multiclass.py
+```
+*   **Mục đích:** Chuyển đổi và nén mô hình đa lớp Keras gốc sang định dạng **TFLite Float16** tối ưu hóa suy luận cực nhanh cho phần cứng nhúng biên.
+*   **Kết quả mong đợi:** 
+    * Xuất file mô hình nén tại: `models/box_defect_model_multiclass_fp16.tflite` (dung lượng giảm từ **23.6 MB xuống còn 4.61 MB**).
+
+### 6️⃣ Kiểm tra liên hợp ngoại tuyến (Pipeline Offline Testing)
+```powershell
+uv run scripts/test_image_pipeline.py
+```
+*   **Mục đích:** Kiểm tra toàn bộ chuỗi xử lý liên hợp (ROI Crop ➔ Presence Sensor ➔ Box Gate ➔ TFLite Binary ➔ Async TFLite Multiclass Audit) trên tập 8 ảnh tĩnh của Test set.
+*   **Kết quả mong đợi:** Console in bảng kết quả chi tiết đạt tỷ lệ **8/8 PASS** và lưu tệp kết quả tại `report/image_pipeline_results.csv`.
+
+---
+
 ## 🎯 Bước 4: Xác Minh Kết Quả (Verification Criteria)
 
 Sau khi máy mới chạy xong hoàn chỉnh, bạn hãy đối chiếu với "Bảng điểm chuẩn" dưới đây để xác minh tính đồng nhất:
