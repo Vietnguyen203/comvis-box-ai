@@ -51,7 +51,7 @@ async function refreshMetrics() {
 async function refreshHistory() {
   const rows = await api("/api/history?limit=20");
   if (!rows.length) {
-    historyBody.innerHTML = `<tr><td colspan="5" class="empty">No records yet.</td></tr>`;
+    historyBody.innerHTML = `<tr><td colspan="6" class="empty">No records yet.</td></tr>`;
     return;
   }
 
@@ -59,12 +59,24 @@ async function refreshHistory() {
     .reverse()
     .map((row) => {
       const resultClass = row.result === "OK" ? "result-ok" : "result-fail";
+      const defectText = row.defect_type || "None";
+      let defectStyle = "";
+      if (defectText === "Crushed") {
+        defectStyle = "color: var(--orange); font-weight: bold;";
+      } else if (defectText === "Torn") {
+        defectStyle = "color: var(--red); font-weight: bold;";
+      } else if (defectText === "Dirty") {
+        defectStyle = "color: #fd8a07; font-weight: bold;";
+      } else {
+        defectStyle = "color: var(--muted);";
+      }
       return `
         <tr>
           <td>${row.timestamp}</td>
           <td>${row.product_id}</td>
           <td><span class="${resultClass}">${row.result}</span></td>
-          <td>${Number(row.confidence).toFixed(4)}</td>
+          <td><span style="${defectStyle}">${defectText}</span></td>
+          <td>${(Number(row.confidence) * 100).toFixed(2)}%</td>
           <td>${row.image_path || "-"}</td>
         </tr>
       `;

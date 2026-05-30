@@ -18,6 +18,7 @@ camera:
 
 model:
   path: "models/box_defect_model_optimized_fp16.tflite"
+  multiclass_path: "models/box_defect_model_multiclass_fp16.tflite"
   input_size: [224, 224]
   confidence_threshold: 0.75  # OK >= 0.75 = OK; tăng/giảm sau khi test live cam đủ 4 tình huống
 

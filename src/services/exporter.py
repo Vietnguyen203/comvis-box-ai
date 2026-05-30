@@ -1,6 +1,7 @@
 """
 src/services/exporter.py  — [Thành viên C]
 Xuất báo cáo lịch sử quét sản phẩm từ file CSV sang định dạng Excel (.xlsx) chuyên nghiệp.
+Hỗ trợ ghi nhận thông tin loại khuyết tật đa lớp (Crushed, Torn, Dirty).
 """
 import os
 import pandas as pd
@@ -83,7 +84,7 @@ class ExcelExporter:
                 ws[f'B{row}'].alignment = align_left
 
             # 3. Viết thanh tiêu đề cột (Headers - Hàng 9)
-            headers = ["STT", "Thời gian quét", "Mã sản phẩm", "Kết quả kiểm tra", "Độ tin cậy AI", "Đường dẫn ảnh lỗi"]
+            headers = ["STT", "Thời gian quét", "Mã sản phẩm", "Kết quả kiểm tra", "Độ tin cậy AI", "Dạng khuyết tật (Đa lớp)", "Đường dẫn ảnh lỗi"]
             for col_idx, h_text in enumerate(headers, 1):
                 cell = ws.cell(row=9, column=col_idx, value=h_text)
                 cell.font = header_font
@@ -126,10 +127,23 @@ class ExcelExporter:
                 conf_cell.number_format = '0.00%' # Hiển thị dạng %
                 conf_cell.alignment = align_right
                 conf_cell.border = thin_border
+
+                # Dạng khuyết tật (Đa lớp)
+                defect_val = str(row_data['defect_type']) if 'defect_type' in row_data and pd.notna(row_data['defect_type']) else "None"
+                cell_defect = ws.cell(row=ws_row, column=6, value=defect_val)
+                cell_defect.font = data_font
+                if defect_val == "Crushed":
+                    cell_defect.font = Font(name="Segoe UI", size=10, bold=True, color="E65100") # Dark orange
+                elif defect_val == "Torn":
+                    cell_defect.font = Font(name="Segoe UI", size=10, bold=True, color="C62828") # Dark red
+                elif defect_val == "Dirty":
+                    cell_defect.font = Font(name="Segoe UI", size=10, bold=True, color="FD8A07") # Yellow-orange
+                cell_defect.alignment = align_center
+                cell_defect.border = thin_border
                 
                 # Đường dẫn ảnh lỗi
                 img_path = str(row_data['image_path']) if pd.notna(row_data['image_path']) else ""
-                cell_img = ws.cell(row=ws_row, column=6, value=img_path)
+                cell_img = ws.cell(row=ws_row, column=7, value=img_path)
                 cell_img.font = Font(name="Segoe UI", size=9, color="595959", underline="single")
                 cell_img.alignment = align_left
                 cell_img.border = thin_border

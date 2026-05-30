@@ -14,12 +14,9 @@ venv/
 env/
 
 # Dataset & Models (quá nặng, không push lên Git)
-data/raw/
-data/processed/
-data/split/
+data/
 models/*.h5
 models/*.keras
-models/*.tflite
 models/*.pt
 
 

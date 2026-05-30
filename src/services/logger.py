@@ -1,6 +1,7 @@
 """
 src/services/logger.py  — [Thành viên C]
 Ghi lịch sử quét sản phẩm vào file CSV và lưu ảnh lỗi.
+Hỗ trợ lưu trữ thêm trường thông tin defect_type phục vụ phân loại đa lớp.
 """
 import csv
 import os
@@ -8,7 +9,7 @@ from datetime import datetime
 
 
 class Logger:
-    COLUMNS = ["timestamp", "product_id", "result", "confidence", "image_path"]
+    COLUMNS = ["timestamp", "product_id", "result", "confidence", "image_path", "defect_type"]
 
     def __init__(self, config: dict):
         self.log_file = config["system"]["log_file"]
@@ -78,6 +79,7 @@ class Logger:
             "result": result["status"],
             "confidence": result["confidence"],
             "image_path": image_path,
+            "defect_type": result.get("defect_type", "None"),
         }
         with open(self.log_file, "a", newline="", encoding="utf-8") as f:
             writer = csv.DictWriter(f, fieldnames=self.COLUMNS)

@@ -26,6 +26,7 @@ class HistoryRecord(BaseModel):
     result: str
     confidence: float
     image_path: str
+    defect_type: str | None = None
 
 
 class CommandResponse(BaseModel):

@@ -161,8 +161,8 @@ def main():
         background_roi, _ = center_roi(bg_frame, roi_w, roi_h)
 
     print(f"Frame: {frame_w}x{frame_h} | ROI: {roi_w}x{roi_h}")
-    print(f"{'IMAGE':<18} {'PRESENCE':<18} {'BOX_GATE':<12} {'REASON':<28} {'AI':<8} {'OK_PROB':>8} {'CHECK':<10} DEBUG")
-    print("-" * 128)
+    print(f"{'IMAGE':<18} {'PRESENCE':<18} {'BOX_GATE':<12} {'AI':<8} {'DEFECT_TYPE':<12} {'OK_PROB':>8} {'CHECK':<10} DEBUG")
+    print("-" * 135)
 
     rows = []
     for image_path in images:
@@ -190,6 +190,14 @@ def main():
             "rectangularity": 0.0,
         }
         result = engine.predict(roi) if presence == "INSPECTING" and box_gate["status"] == "VALID_BOX" else None
+        
+        defect_type = "-"
+        if result:
+            if result["status"] == "FAIL":
+                mc_res = engine.predict_multiclass(roi)
+                defect_type = mc_res["defect_type"]
+            else:
+                defect_type = "None"
 
         debug = draw_debug(frame.copy(), roi_rect, presence, area, box_gate, result)
         debug_path = out_dir / f"{image_path.stem}_debug.jpg"
@@ -214,6 +222,7 @@ def main():
             "aspect_ratio": f"{box_gate['aspect_ratio']:.4f}",
             "rectangularity": f"{box_gate['rectangularity']:.4f}",
             "ai_result": ai_status,
+            "defect_type": defect_type,
             "ok_probability": ok_prob,
             "expected_gate": expected_gate,
             "expected_ai": expected_ai,
@@ -224,7 +233,7 @@ def main():
         rows.append(row)
         print(
             f"{image_path.name:<18} {presence:<18} {box_gate['status']:<12} "
-            f"{box_gate['reason']:<28} {ai_status:<8} {ok_prob:>8} {check:<10} {debug_path.relative_to(ROOT_DIR)}"
+            f"{ai_status:<8} {defect_type:<12} {ok_prob:>8} {check:<10} {debug_path.relative_to(ROOT_DIR)}"
         )
 
     if rows:

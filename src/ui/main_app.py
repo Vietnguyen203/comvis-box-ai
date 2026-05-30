@@ -37,6 +37,9 @@ class App(ctkinter.CTk):
         self.total_count = 0
         self.ok_count = 0
         self.fail_count = 0
+        self.crushed_count = 0
+        self.torn_count = 0
+        self.dirty_count = 0
         self.inference_times = []  # Lưu lịch sử độ trễ để tính trung bình
         
         # Buffer bầu chọn đa khung hình (Multi-frame Voting)
@@ -66,6 +69,7 @@ class App(ctkinter.CTk):
         # Biến trung gian lưu mặt nạ hiện diện chuyển động và vết bounding box thực tế
         self.current_presence_mask = None
         self.last_detected_bbox = None
+        self.active_defect_display = None
         
         # Cơ chế Cooldown tránh kích hoạt gạt liên tục cho cùng 1 hộp lỗi
         self.last_reject_time = 0
@@ -89,6 +93,10 @@ class App(ctkinter.CTk):
         
         # Nạp các thông số AI từ file cấu hình JSON nếu có
         self._load_official_metrics()
+        
+        # Khôi phục thống kê số lượng từng dạng lỗi từ file log CSV
+        self._load_defect_counts_from_csv()
+        self._update_stats_ui()
 
     def _build_ui(self):
         """Khởi tạo layout Dashboard Dark Mode Premium."""
@@ -260,6 +268,22 @@ class App(ctkinter.CTk):
         )
         self.lbl_model_info.grid(row=4, column=0, columnspan=2, padx=15, pady=10, sticky="w")
 
+        # Phân bổ khuyết tật đa lớp (Phần mở rộng Giai đoạn 4)
+        self.lbl_defect_dist_title = ctkinter.CTkLabel(
+            controls_frame,
+            text="📊 THỐNG KÊ PHÂN BỔ KHUYẾT TẬT",
+            font=ctkinter.CTkFont(size=11, weight="bold")
+        )
+        self.lbl_defect_dist_title.grid(row=5, column=0, columnspan=2, padx=15, pady=(5, 2), sticky="w")
+
+        self.lbl_defect_dist = ctkinter.CTkLabel(
+            controls_frame,
+            text="💥 Crushed: 0  |  ✂️ Torn: 0  |  🧹 Dirty: 0",
+            font=ctkinter.CTkFont(size=10, weight="bold"),
+            text_color="#FFA000"
+        )
+        self.lbl_defect_dist.grid(row=6, column=0, columnspan=2, padx=15, pady=(0, 10), sticky="ew")
+
     def _create_stat_card(self, parent, title, value, border_color, row, col):
         """Tạo một thẻ thống kê (Card) nổi bật."""
         card = ctkinter.CTkFrame(parent, height=75, fg_color="#1E1E24", corner_radius=10, border_width=1, border_color="#33333A")
@@ -308,6 +332,43 @@ class App(ctkinter.CTk):
                 self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Cấu hình: configs/settings.yaml")
         except Exception as e:
             self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Cấu hình: configs/settings.yaml")
+
+    def _load_defect_counts_from_csv(self):
+        """Khôi phục thống kê số lượng từng dạng lỗi từ file log CSV."""
+        crushed = 0
+        torn = 0
+        dirty = 0
+        total = 0
+        ok = 0
+        fail = 0
+        try:
+            if os.path.exists(self.logger.log_file):
+                import csv
+                with open(self.logger.log_file, "r", newline="", encoding="utf-8") as f:
+                    reader = csv.DictReader(f)
+                    for row in reader:
+                        total += 1
+                        res = row.get("result", "")
+                        if res == "OK":
+                            ok += 1
+                        elif res == "FAIL":
+                            fail += 1
+                            dtype = row.get("defect_type", "")
+                            if dtype == "Crushed":
+                                crushed += 1
+                            elif dtype == "Torn":
+                                torn += 1
+                            elif dtype == "Dirty":
+                                dirty += 1
+        except Exception as e:
+            print(f"[WARNING] Khong the khoi phuc thong ke tu CSV: {e}")
+        
+        self.total_count = total
+        self.ok_count = ok
+        self.fail_count = fail
+        self.crushed_count = crushed
+        self.torn_count = torn
+        self.dirty_count = dirty
 
     def _start_scanning(self):
         """Khởi động luồng đọc camera và quét sản phẩm."""
@@ -443,6 +504,20 @@ class App(ctkinter.CTk):
             hud_color = (0, 255, 0) if final_status == "OK" else (0, 0, 255) # BGR
             hud_label = f"AI STATUS: {final_status} ({predict_result['confidence']*100:.1f}%)"
             
+            # Override HUD label and color if detailed defect type is available from async audit
+            if final_status == "FAIL":
+                current_t = time.time()
+                if hasattr(self, "active_defect_display") and self.active_defect_display is not None:
+                    if current_t - self.active_defect_display["timestamp"] < 2.5:
+                        dtype = self.active_defect_display["type"]
+                        hud_label = f"AI STATUS: FAIL - {dtype.upper()} ({predict_result['confidence']*100:.1f}%)"
+                        if dtype == "Crushed":
+                            hud_color = (0, 165, 255) # Orange (BGR)
+                        elif dtype == "Torn":
+                            hud_color = (0, 0, 255) # Red (BGR)
+                        elif dtype == "Dirty":
+                            hud_color = (0, 215, 255) # Yellow-orange (BGR)
+            
             # Vẽ hộp ROI tâm tĩnh làm vùng quy chiếu
             cv2.rectangle(frame, (x1, y1), (x2, y2), (80, 80, 80), 1) # Viền ROI tĩnh nét mảnh sang trọng
             
@@ -466,28 +541,91 @@ class App(ctkinter.CTk):
             
             # Vẽ viền ngoài màn hình LED nhấp nháy đỏ khi phát hiện lỗi
             if final_status == "FAIL":
-                cv2.rectangle(frame, (0, 0), (w, h), (0, 0, 255), 10)
-                cv2.putText(frame, "🚨 PRODUCT DEFECT DETECTED 🚨", (w//2 - 200, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 3)
+                border_color = (0, 0, 255)
+                dtype_str = "🚨 PRODUCT DEFECT DETECTED 🚨"
+                if hasattr(self, "active_defect_display") and self.active_defect_display is not None:
+                    if time.time() - self.active_defect_display["timestamp"] < 2.5:
+                        dtype = self.active_defect_display["type"]
+                        dtype_str = f"🚨 FAIL - {dtype.upper()} DETECTED 🚨"
+                        if dtype == "Crushed":
+                            border_color = (0, 165, 255)
+                        elif dtype == "Torn":
+                            border_color = (0, 0, 255)
+                        elif dtype == "Dirty":
+                            border_color = (0, 215, 255)
+                
+                cv2.rectangle(frame, (0, 0), (w, h), border_color, 10)
+                cv2.putText(frame, dtype_str, (w//2 - 220, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.8, border_color, 3)
             
             # 4. Lưu log và Kích hoạt Arduino gạt lỗi (Reject Mechanism)
             current_time = time.time()
             if final_status == "FAIL" and (current_time - self.last_reject_time) > self.reject_cooldown:
-                # Ghi log lỗi vào file CSV & Lưu ảnh
-                product_id = self.logger.log(predict_result, frame)
-                
-                # Gửi tín hiệu reject phần cứng Arduino (gạt xi-lanh)
+                # Kích hoạt phần cứng gạt lỗi tức thời ở biên (Trễ 0ms)
                 self.gpio.trigger_reject()
                 self.last_reject_time = current_time
                 
-                # Cập nhật thống kê cục bộ
+                # Cập nhật số liệu thống kê cục bộ lập tức
                 self.total_count += 1
                 self.fail_count += 1
                 
-                # Thêm vào bảng lịch sử UI
-                self._add_to_history(product_id, final_status, predict_result["confidence"])
+                # Chuẩn bị luồng ngầm chạy mô hình đa lớp bất đồng bộ (Async Audit)
+                import threading
+                
+                # Tính ID sản phẩm trước để tránh trùng lặp khi chạy đa luồng
+                self.logger._product_counter += 1
+                product_id = f"P{self.logger._product_counter:05d}"
+                # Lùi counter lại để hàm log() thực tế tự động cộng và khớp ID!
+                self.logger._product_counter -= 1
+                
+                # Tạo bản sao của roi và frame để tránh xung đột luồng
+                roi_copy = roi_frame.copy()
+                frame_copy = frame.copy()
+                binary_conf = predict_result["confidence"]
+                
+                def run_multiclass_audit(roi_img, frame_img, p_id, b_conf):
+                    # Gọi mô hình TFLite đa lớp để phân loại chi tiết dạng lỗi
+                    audit_res = self.engine.predict_multiclass(roi_img)
+                    
+                    # Cập nhật trạng thái hiển thị chi tiết cho luồng chính
+                    self.active_defect_display = {
+                        "type": audit_res["defect_type"],
+                        "timestamp": time.time()
+                    }
+
+                    # Tăng bộ đếm loại lỗi tương ứng
+                    dtype = audit_res["defect_type"]
+                    if dtype == "Crushed":
+                        self.crushed_count += 1
+                    elif dtype == "Torn":
+                        self.torn_count += 1
+                    elif dtype == "Dirty":
+                        self.dirty_count += 1
+                    
+                    # Ghép kết quả đa lớp vào bản ghi
+                    final_res = {
+                        "status": "FAIL",
+                        "confidence": b_conf,
+                        "defect_type": dtype
+                    }
+                    # Ghi log CSV & Lưu ảnh minh chứng
+                    self.logger.log(final_res, frame_img)
+                    
+                    # Thêm vào bảng lịch sử UI hiển thị dạng lỗi chi tiết
+                    self._add_to_history(p_id, f"FAIL ({dtype})", b_conf)
+                    
+                    # Cập nhật hiển thị số liệu thống kê an toàn trên luồng chính
+                    self.after(0, self._update_stats_ui)
+                    
+                    print(f"📊 [Async Audit] Product {p_id} classified as FAIL ({dtype})")
+
+                # Chạy background thread ngầm
+                t = threading.Thread(target=run_multiclass_audit, args=(roi_copy, frame_copy, product_id, binary_conf))
+                t.daemon = True
+                t.start()
                 
             elif final_status == "OK" and (current_time - self.last_ok_time) > self.ok_cooldown:
                 # Ghi nhận log sản phẩm đạt chất lượng (OK) vào CSV và lưu ảnh minh chứng
+                predict_result["defect_type"] = "None"
                 product_id = self.logger.log(predict_result, frame)
                 self.last_ok_time = current_time
                 
@@ -507,6 +645,7 @@ class App(ctkinter.CTk):
             
         # Lặp lại sau 33ms (đạt xấp xỉ ~30 FPS)
         self.after(33, self._update_video_feed)
+
 
     def _detect_roi_presence(self, roi_frame):
         """Phát hiện ROI có sản phẩm đủ lớn hay chỉ là nền trống/vật nhỏ."""
@@ -639,6 +778,12 @@ class App(ctkinter.CTk):
         fail_percentage = (self.fail_count / self.total_count * 100) if self.total_count > 0 else 0.0
         self.card_fail.configure(text=f"{self.fail_count} ({fail_percentage:.1f}%)")
 
+        # Cập nhật phân bổ khuyết tật đa lớp (Giai đoạn 4)
+        if hasattr(self, "lbl_defect_dist"):
+            self.lbl_defect_dist.configure(
+                text=f"💥 Crushed: {self.crushed_count}  |  ✂️ Torn: {self.torn_count}  |  🧹 Dirty: {self.dirty_count}"
+            )
+
     def _add_to_history(self, product_id, status, confidence):
         """Thêm kết quả quét vào lịch sử UI hiển thị."""
         ts = datetime.now().strftime("%H:%M:%S")
@@ -716,6 +861,9 @@ class App(ctkinter.CTk):
             self.total_count = 0
             self.ok_count = 0
             self.fail_count = 0
+            self.crushed_count = 0
+            self.torn_count = 0
+            self.dirty_count = 0
             self.inference_times.clear()
             self.voting_buffer.clear()
             self.bg_frame_roi = None

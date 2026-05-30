@@ -117,6 +117,7 @@ class WebInspectionPipeline:
                     "result": row.get("result", ""),
                     "confidence": confidence,
                     "image_path": row.get("image_path", ""),
+                    "defect_type": row.get("defect_type", "None"),
                 }
             )
         return records
