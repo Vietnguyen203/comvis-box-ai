@@ -143,13 +143,3 @@ comvis-box/
 ├── test_images/            # Tập 8 ảnh mẫu kiểm thử offline & Labels CSV
 └── logs/                   # Thư mục lưu trữ lịch sử quét & ảnh lỗi thực tế (ignored)
 ```
-
----
-
-## 👥 Phân Vai Nhóm Dự Án (Outsource Team Roles)
-
-| Thành viên | Vai trò | Phụ trách chính |
-|---|---|---|
-| **Thành viên A** | AI & Data Engineer | `scripts/`, `src/core/`, Trực quan hóa XAI & Clustering |
-| **Thành viên B** | System & Driver Engineer | `src/drivers/`, `main.py`, GPIO/COM Port, Git Lead |
-| **Thành viên C** | UI/UX & Web Developer | `src/ui/`, `src/web/`, `web_dashboard/`, Excel Report |
