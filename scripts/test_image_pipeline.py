@@ -23,7 +23,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8", errors="replace")
 
 from src.core.inference import InferenceEngine
-from src.ui.main_app import App
+from src.core.vision import VisionProcessor
 
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
@@ -67,27 +67,6 @@ def center_roi(frame, box_w: int, box_h: int):
     x1, y1 = (w - box_w) // 2, (h - box_h) // 2
     x2, y2 = x1 + box_w, y1 + box_h
     return frame[y1:y2, x1:x2], (x1, y1, x2, y2)
-
-
-def make_presence_probe(config: dict):
-    """Reuse App vision helpers without constructing the Tk window."""
-    probe = App.__new__(App)
-    probe.bg_frame_roi = None
-    vision_config = config.get("vision", {})
-    probe.presence_min_area = vision_config.get("presence_min_area", 12000)
-    probe.presence_small_area = vision_config.get("presence_small_area", 1000)
-    probe.presence_diff_threshold = vision_config.get("presence_diff_threshold", 25)
-    probe.box_gate_enabled = vision_config.get("box_gate_enabled", True)
-    probe.box_min_coverage = vision_config.get("box_min_coverage", 0.07)
-    probe.box_max_coverage = vision_config.get("box_max_coverage", 1.00)
-    probe.box_min_aspect_ratio = vision_config.get("box_min_aspect_ratio", 0.45)
-    probe.box_max_aspect_ratio = vision_config.get("box_max_aspect_ratio", 2.20)
-    probe.box_min_rectangularity = vision_config.get("box_min_rectangularity", 0.04)
-    probe.box_gate_canny_th1 = vision_config.get("box_gate_canny_th1", 50)
-    probe.box_gate_canny_th2 = vision_config.get("box_gate_canny_th2", 150)
-    probe.box_gate_dilate_iter = vision_config.get("box_gate_dilate_iter", 2)
-    probe.box_gate_close_iter = vision_config.get("box_gate_close_iter", 2)
-    return probe
 
 
 def draw_debug(frame, roi_rect, presence, area, box_gate, result):
@@ -161,7 +140,7 @@ def main():
         background_roi, _ = center_roi(bg_frame, roi_w, roi_h)
 
     print(f"Frame: {frame_w}x{frame_h} | ROI: {roi_w}x{roi_h}")
-    print(f"{'IMAGE':<18} {'PRESENCE':<18} {'BOX_GATE':<12} {'AI':<8} {'DEFECT_TYPE':<12} {'OK_PROB':>8} {'CHECK':<10} DEBUG")
+    print(f"{'IMAGE':<18} {'PRESENCE':<18} {'BOX_GATE':<12} {'AI':<8} {'DEFECT':<10} {'EXP_DEF':<10} {'DEF?':<5} {'OK_PROB':>8} {'CHECK':<8}")
     print("-" * 135)
 
     rows = []
@@ -174,15 +153,16 @@ def main():
         frame = letterbox_to_frame(image, frame_w, frame_h)
         roi, roi_rect = center_roi(frame, roi_w, roi_h)
 
-        probe = make_presence_probe(config)
+        # Mỗi ảnh dùng một VisionProcessor riêng (lõi thị giác dùng chung với Desktop GUI).
+        vision = VisionProcessor(config)
         if background_roi is None:
             blank_bg = cv2.GaussianBlur(cv2.cvtColor(roi * 0, cv2.COLOR_BGR2GRAY), (21, 21), 0)
-            probe.bg_frame_roi = blank_bg.astype("float")
+            vision.bg_frame_roi = blank_bg.astype("float")
         else:
-            probe._detect_roi_presence(background_roi)
+            vision.detect_presence(background_roi)
 
-        presence, area = probe._detect_roi_presence(roi)
-        box_gate = probe._classify_box_gate(roi) if presence == "INSPECTING" else {
+        presence, area = vision.detect_presence(roi)
+        box_gate = vision.classify_box_gate(roi) if presence == "INSPECTING" else {
             "status": "-",
             "reason": "-",
             "coverage": 0.0,
@@ -190,11 +170,12 @@ def main():
             "rectangularity": 0.0,
         }
         result = engine.predict(roi) if presence == "INSPECTING" and box_gate["status"] == "VALID_BOX" else None
-        
+
         defect_type = "-"
         if result:
             if result["status"] == "FAIL":
-                mc_res = engine.predict_multiclass(roi)
+                # defect_only=True khớp với luồng audit Tier-2: luôn ra một dạng lỗi cụ thể.
+                mc_res = engine.predict_multiclass(roi, defect_only=True)
                 defect_type = mc_res["defect_type"]
             else:
                 defect_type = "None"
@@ -208,9 +189,17 @@ def main():
         label = labels.get(image_path.name, {})
         expected_gate = (label.get("expected_gate") or "").strip()
         expected_ai = (label.get("expected_ai") or "").strip()
+        expected_defect = (label.get("expected_defect") or "").strip()
         gate_pass = not expected_gate or box_gate["status"] == expected_gate
         ai_pass = not expected_ai or ai_status == expected_ai
+        # CHECK chỉ tính gate + OK/FAIL. Loại lỗi (defect) báo cáo riêng để không che giấu trần Tier-2.
         check = "PASS" if gate_pass and ai_pass else "FAIL"
+
+        # Khớp loại lỗi: chỉ xét khi sản phẩm thực sự FAIL và có nhãn defect kỳ vọng.
+        if expected_defect and ai_status == "FAIL":
+            defect_match = "OK" if defect_type == expected_defect else "MISS"
+        else:
+            defect_match = "-"
 
         row = {
             "filename": image_path.name,
@@ -223,6 +212,8 @@ def main():
             "rectangularity": f"{box_gate['rectangularity']:.4f}",
             "ai_result": ai_status,
             "defect_type": defect_type,
+            "expected_defect": expected_defect,
+            "defect_match": defect_match,
             "ok_probability": ok_prob,
             "expected_gate": expected_gate,
             "expected_ai": expected_ai,
@@ -233,7 +224,7 @@ def main():
         rows.append(row)
         print(
             f"{image_path.name:<18} {presence:<18} {box_gate['status']:<12} "
-            f"{ai_status:<8} {defect_type:<12} {ok_prob:>8} {check:<10} {debug_path.relative_to(ROOT_DIR)}"
+            f"{ai_status:<8} {defect_type:<10} {expected_defect or '-':<10} {defect_match:<5} {ok_prob:>8} {check:<8}"
         )
 
     if rows:
@@ -242,9 +233,13 @@ def main():
             writer.writeheader()
             writer.writerows(rows)
         passed = sum(1 for row in rows if row["check"] == "PASS")
+        defect_total = sum(1 for row in rows if row["defect_match"] != "-")
+        defect_hit = sum(1 for row in rows if row["defect_match"] == "OK")
         print("-" * 128)
         print(f"Saved results: {results_path.relative_to(ROOT_DIR)}")
-        print(f"Checks: {passed}/{len(rows)} PASS")
+        print(f"Checks (gate + OK/FAIL): {passed}/{len(rows)} PASS")
+        if defect_total:
+            print(f"Defect type match (Tier-2, informational): {defect_hit}/{defect_total}")
 
 
 if __name__ == "__main__":
