@@ -5,7 +5,6 @@ chạy suy luận AI nén TFLite, ghi log và điều khiển thiết bị ngo�
 """
 import os
 import time
-import collections
 from datetime import datetime
 import tkinter as tk
 from tkinter import messagebox
@@ -14,7 +13,7 @@ import customtkinter as ctkinter
 from PIL import Image, ImageTk
 
 # Import các module lõi từ hệ thống
-from src.core.vision import VisionProcessor
+from src.core.inspection import InspectionPipeline, draw_hud
 from src.services.logger import Logger
 from src.services.exporter import ExcelExporter
 from src.drivers.gpio import GPIOHandler
@@ -32,50 +31,33 @@ class App(ctkinter.CTk):
         self.logger = Logger(config)
         self.exporter = ExcelExporter(config["system"]["log_file"])
         self.gpio = GPIOHandler(config)
-        
+
+        # Lõi điều phối kiểm định HEADLESS — cùng một lõi này được Web Dashboard tái sử dụng.
+        # GUI chỉ còn lo phần hiển thị; toàn bộ logic AI/voting/reject/log nằm trong pipeline.
+        self.pipeline = InspectionPipeline(
+            config, engine, logger=self.logger, gpio=self.gpio,
+            event_callback=self._on_pipeline_event,
+        )
+
         # Trạng thái vận hành hệ thống
         self.is_scanning = False
-        self.total_count = 0
-        self.ok_count = 0
-        self.fail_count = 0
-        self.crushed_count = 0
-        self.torn_count = 0
-        self.dirty_count = 0
-        self.inference_times = []  # Lưu lịch sử độ trễ để tính trung bình
-        
-        # Buffer bầu chọn đa khung hình (Multi-frame Voting)
-        self.voting_buffer = collections.deque(maxlen=5)
 
-        # Toàn bộ xử lý thị giác (ROI, cảm biến hiện diện, BoxGate) dùng chung lõi VisionProcessor.
-        # Lõi này tự giữ trạng thái nền động, mặt nạ chuyển động và bounding box giữa các frame.
-        self.vision = VisionProcessor(config)
-        self.active_defect_display = None
-        
-        # Cơ chế Cooldown tránh kích hoạt gạt liên tục cho cùng 1 hộp lỗi
-        self.last_reject_time = 0
-        self.reject_cooldown = 2.0  # Giây
-        
-        # Cơ chế Cooldown tránh ghi nhận liên tục cho cùng một hộp đạt chất lượng (OK)
-        self.last_ok_time = 0
-        self.ok_cooldown = 3.0  # Giây
-        
         # Danh sách lịch sử hiển thị trên bảng UI (tối đa 5 dòng gần nhất)
         self.history_data = []
-        
+
         # Thiết lập cấu hình Window chính
         self.title(f"🚀 {config['system']['name']} - Dashboard Điều Khiển v{config['system']['version']}")
         self.geometry("1280x820")
         ctkinter.set_appearance_mode("dark")
         ctkinter.set_default_color_theme("blue")
-        
+
         # Khởi tạo toàn bộ giao diện UI
         self._build_ui()
-        
+
         # Nạp các thông số AI từ file cấu hình JSON nếu có
         self._load_official_metrics()
-        
-        # Khôi phục thống kê số lượng từng dạng lỗi từ file log CSV
-        self._load_defect_counts_from_csv()
+
+        # Thống kê đã được pipeline khôi phục từ CSV trong __init__ của nó — chỉ cần vẽ lên UI.
         self._update_stats_ui()
 
     def _build_ui(self):
@@ -313,50 +295,12 @@ class App(ctkinter.CTk):
         except Exception as e:
             self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Cấu hình: configs/settings.yaml")
 
-    def _load_defect_counts_from_csv(self):
-        """Khôi phục thống kê số lượng từng dạng lỗi từ file log CSV."""
-        crushed = 0
-        torn = 0
-        dirty = 0
-        total = 0
-        ok = 0
-        fail = 0
-        try:
-            if os.path.exists(self.logger.log_file):
-                import csv
-                with open(self.logger.log_file, "r", newline="", encoding="utf-8") as f:
-                    reader = csv.DictReader(f)
-                    for row in reader:
-                        total += 1
-                        res = row.get("result", "")
-                        if res == "OK":
-                            ok += 1
-                        elif res == "FAIL":
-                            fail += 1
-                            dtype = row.get("defect_type", "")
-                            if dtype == "Crushed":
-                                crushed += 1
-                            elif dtype == "Torn":
-                                torn += 1
-                            elif dtype == "Dirty":
-                                dirty += 1
-        except Exception as e:
-            print(f"[WARNING] Khong the khoi phuc thong ke tu CSV: {e}")
-        
-        self.total_count = total
-        self.ok_count = ok
-        self.fail_count = fail
-        self.crushed_count = crushed
-        self.torn_count = torn
-        self.dirty_count = dirty
-
     def _start_scanning(self):
         """Khởi động luồng đọc camera và quét sản phẩm."""
         if not self.is_scanning:
             if self.camera.open():
                 self.is_scanning = True
-                self.vision.reset_background()
-                self.voting_buffer.clear()
+                self.pipeline.reset_runtime()
                 self.btn_start.configure(state="disabled")
                 self.btn_stop.configure(state="normal")
                 self.lbl_status_badge.configure(
@@ -373,8 +317,7 @@ class App(ctkinter.CTk):
         """Tạm dừng quét sản phẩm."""
         if self.is_scanning:
             self.is_scanning = False
-            self.vision.reset_background()
-            self.voting_buffer.clear()
+            self.pipeline.reset_runtime()
             self.camera.close()
             self.btn_start.configure(state="normal")
             self.btn_stop.configure(state="disabled")
@@ -386,241 +329,55 @@ class App(ctkinter.CTk):
             self.lbl_video.configure(image="", text="Nhấn [Khởi Động Quét] để bật Camera Live", text_color="#55555A")
 
     def _update_video_feed(self):
-        """Vòng lặp đọc frame từ Camera, chạy AI và vẽ HUD."""
+        """Vòng lặp đọc frame từ Camera, gọi lõi kiểm định và vẽ HUD."""
         if not self.is_scanning:
             return
-            
+
         success, frame = self.camera.read_frame()
         if success and frame is not None:
-            # Cắt vùng nhận diện ROI trung tâm (triệt tiêu nhiễu nền: mặt người, tủ sách...)
-            h, w, _ = frame.shape
-            roi_frame, (x1, y1, x2, y2) = self.vision.crop_center_roi(frame)
-
-            presence_status, presence_area = self.vision.detect_presence(roi_frame)
-            if presence_status != "INSPECTING":
-                self.voting_buffer.clear()
-                hud_color = (128, 128, 128) if presence_status == "WAITING" else (0, 165, 255)
-                hud_label = "AI STATUS: WAITING FOR PRODUCT" if presence_status == "WAITING" else "AI STATUS: OBJECT TOO SMALL"
-                cv2.rectangle(frame, (x1, y1), (x2, y2), hud_color, 2)
-                cv2.putText(frame, hud_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, hud_color, 2)
-                cv2.putText(frame, f"ROI motion area: {presence_area:.0f}", (x1, y2 + 24), cv2.FONT_HERSHEY_SIMPLEX, 0.55, hud_color, 2)
-                self.card_perf.configure(text="AI idle (0 FPS)")
-                self.lbl_status_badge.configure(
-                    text="⏳ ĐANG CHỜ SẢN PHẨM",
-                    text_color="#B0BEC5",
-                    fg_color="#263238"
-                )
-                self._render_video_frame(frame)
-                self.after(33, self._update_video_feed)
-                return
-
-            self.lbl_status_badge.configure(
-                text="🟢 ĐANG KIỂM TRA SẢN PHẨM",
-                text_color="#4CAF50",
-                fg_color="#0A2F0A"
-            )
-
-            box_gate = self.vision.classify_box_gate(roi_frame)
-            if box_gate["status"] != "VALID_BOX":
-                self.voting_buffer.clear()
-                hud_color = (0, 165, 255)
-                hud_label = f"AI STATUS: {box_gate['status']} ({box_gate['reason']})"
-                cv2.rectangle(frame, (x1, y1), (x2, y2), hud_color, 2)
-                cv2.putText(frame, hud_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.55, hud_color, 2)
-                cv2.putText(
-                    frame,
-                    f"Gate: cov {box_gate['coverage']:.2f} | ar {box_gate['aspect_ratio']:.2f} | rect {box_gate['rectangularity']:.2f}",
-                    (x1, y2 + 24),
-                    cv2.FONT_HERSHEY_SIMPLEX,
-                    0.5,
-                    hud_color,
-                    2,
-                )
-                self.card_perf.configure(text="AI gated (0 FPS)")
-                self.lbl_status_badge.configure(
-                    text="⚠️ VẬT THỂ KHÔNG HỢP LỆ",
-                    text_color="#FFB74D",
-                    fg_color="#3A2600"
-                )
-                self._render_video_frame(frame)
-                self.after(33, self._update_video_feed)
-                return
-            
-            # 1. Chạy suy luận AI CHỈ TRÊN VÙNG ROI CẮT ĐƯỢC
-            start_time = time.time()
-            predict_result = self.engine.predict(roi_frame)
-            latency = (time.time() - start_time) * 1000 # ms
-            
-            # Tính trung bình trễ AI
-            self.inference_times.append(latency)
-            if len(self.inference_times) > 50:
-                self.inference_times.pop(0)
-            avg_latency = sum(self.inference_times) / len(self.inference_times)
-            fps = 1000 / avg_latency if avg_latency > 0 else 0
-            
-            # Cập nhật Card hiệu năng
-            self.card_perf.configure(text=f"{avg_latency:.2f} ms ({fps:.1f} FPS)")
-            
-            # 2. Cơ chế Bầu chọn Đa khung hình (Multi-frame Voting)
-            # Thêm nhãn FAIL (0) hoặc OK (1) vào hàng đợi voting
-            # Lưu ý: predict_result["status"] có thể là "OK" hoặc "FAIL"
-            self.voting_buffer.append(1 if predict_result["status"] == "OK" else 0)
-            
-            # Phân tích kết quả sau bầu chọn:
-            # Nếu số lượng ảnh FAIL (0) trong buffer của 5 frames gần nhất >= 3, kết luận là sản phẩm lỗi thực tế
-            fail_votes = self.voting_buffer.count(0)
-            
-            final_status = "OK"
-            if len(self.voting_buffer) == 5 and fail_votes >= 3:
-                final_status = "FAIL"
-            
-            # 3. Vẽ HUD lên frame hiển thị (được vẽ trên frame gốc để hiển thị toàn cảnh)
-            # Định nghĩa màu sắc HUD dựa trên kết quả cuối cùng
-            hud_color = (0, 255, 0) if final_status == "OK" else (0, 0, 255) # BGR
-            hud_label = f"AI STATUS: {final_status} ({predict_result['confidence']*100:.1f}%)"
-            
-            # Override HUD label and color if detailed defect type is available from async audit
-            if final_status == "FAIL":
-                current_t = time.time()
-                if hasattr(self, "active_defect_display") and self.active_defect_display is not None:
-                    if current_t - self.active_defect_display["timestamp"] < 2.5:
-                        dtype = self.active_defect_display["type"]
-                        hud_label = f"AI STATUS: FAIL - {dtype.upper()} ({predict_result['confidence']*100:.1f}%)"
-                        if dtype == "Crushed":
-                            hud_color = (0, 165, 255) # Orange (BGR)
-                        elif dtype == "Torn":
-                            hud_color = (0, 0, 255) # Red (BGR)
-                        elif dtype == "Dirty":
-                            hud_color = (0, 215, 255) # Yellow-orange (BGR)
-            
-            # Vẽ hộp ROI tâm tĩnh làm vùng quy chiếu
-            cv2.rectangle(frame, (x1, y1), (x2, y2), (80, 80, 80), 1) # Viền ROI tĩnh nét mảnh sang trọng
-            
-            # --- VẼ BOUNDING BOX ĐỘNG CỦA HỘP DO BOXGATE PHÁT HIỆN ---
-            if self.vision.last_detected_bbox is not None:
-                bx, by, bw, bh = self.vision.last_detected_bbox
-                # Chuyển đổi tọa độ tương đối từ ROI sang Frame gốc
-                bx_cam = x1 + bx
-                by_cam = y1 + by
-                
-                # Vẽ khung Bounding Box bám sát sản phẩm thực tế
-                cv2.rectangle(frame, (bx_cam, by_cam), (bx_cam + bw, by_cam + bh), hud_color, 2)
-                # Nhãn phụ hiển thị chỉ số đo đạc dưới cạnh hộp
-                metrics_label = f"Cov: {box_gate['coverage']:.2f} | AR: {box_gate['aspect_ratio']:.2f} | Rect: {box_gate['rectangularity']:.2f}"
-                cv2.putText(frame, metrics_label, (bx_cam, by_cam + bh + 18), cv2.FONT_HERSHEY_SIMPLEX, 0.45, hud_color, 1)
-            else:
-                # Fallback vẽ hộp ROI nếu không lấy được bbox chi tiết
-                cv2.rectangle(frame, (x1, y1), (x2, y2), hud_color, 2)
-
-            cv2.putText(frame, hud_label, (x1, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, hud_color, 2)
-            
-            # Vẽ viền ngoài màn hình LED nhấp nháy đỏ khi phát hiện lỗi
-            if final_status == "FAIL":
-                border_color = (0, 0, 255)
-                dtype_str = "🚨 PRODUCT DEFECT DETECTED 🚨"
-                if hasattr(self, "active_defect_display") and self.active_defect_display is not None:
-                    if time.time() - self.active_defect_display["timestamp"] < 2.5:
-                        dtype = self.active_defect_display["type"]
-                        dtype_str = f"🚨 FAIL - {dtype.upper()} DETECTED 🚨"
-                        if dtype == "Crushed":
-                            border_color = (0, 165, 255)
-                        elif dtype == "Torn":
-                            border_color = (0, 0, 255)
-                        elif dtype == "Dirty":
-                            border_color = (0, 215, 255)
-                
-                cv2.rectangle(frame, (0, 0), (w, h), border_color, 10)
-                cv2.putText(frame, dtype_str, (w//2 - 220, 50), cv2.FONT_HERSHEY_SIMPLEX, 0.8, border_color, 3)
-            
-            # 4. Lưu log và Kích hoạt Arduino gạt lỗi (Reject Mechanism)
-            current_time = time.time()
-            if final_status == "FAIL" and (current_time - self.last_reject_time) > self.reject_cooldown:
-                # Kích hoạt phần cứng gạt lỗi tức thời ở biên (Trễ 0ms)
-                self.gpio.trigger_reject()
-                self.last_reject_time = current_time
-                
-                # Cập nhật số liệu thống kê cục bộ lập tức
-                self.total_count += 1
-                self.fail_count += 1
-                
-                # Chuẩn bị luồng ngầm chạy mô hình đa lớp bất đồng bộ (Async Audit)
-                import threading
-                
-                # Tính ID sản phẩm trước để tránh trùng lặp khi chạy đa luồng
-                self.logger._product_counter += 1
-                product_id = f"P{self.logger._product_counter:05d}"
-                # Lùi counter lại để hàm log() thực tế tự động cộng và khớp ID!
-                self.logger._product_counter -= 1
-                
-                # Tạo bản sao của roi và frame để tránh xung đột luồng
-                roi_copy = roi_frame.copy()
-                frame_copy = frame.copy()
-                binary_conf = predict_result["confidence"]
-                
-                def run_multiclass_audit(roi_img, frame_img, p_id, b_conf):
-                    # Gọi mô hình TFLite đa lớp để phân loại chi tiết dạng lỗi.
-                    # defect_only=True: Tier-1 đã chốt FAIL nên Tier-2 luôn trả về một dạng lỗi cụ thể.
-                    audit_res = self.engine.predict_multiclass(roi_img, defect_only=True)
-                    
-                    # Cập nhật trạng thái hiển thị chi tiết cho luồng chính
-                    self.active_defect_display = {
-                        "type": audit_res["defect_type"],
-                        "timestamp": time.time()
-                    }
-
-                    # Tăng bộ đếm loại lỗi tương ứng
-                    dtype = audit_res["defect_type"]
-                    if dtype == "Crushed":
-                        self.crushed_count += 1
-                    elif dtype == "Torn":
-                        self.torn_count += 1
-                    elif dtype == "Dirty":
-                        self.dirty_count += 1
-                    
-                    # Ghép kết quả đa lớp vào bản ghi
-                    final_res = {
-                        "status": "FAIL",
-                        "confidence": b_conf,
-                        "defect_type": dtype
-                    }
-                    # Ghi log CSV & Lưu ảnh minh chứng
-                    self.logger.log(final_res, frame_img)
-                    
-                    # Thêm vào bảng lịch sử UI hiển thị dạng lỗi chi tiết
-                    self._add_to_history(p_id, f"FAIL ({dtype})", b_conf)
-                    
-                    # Cập nhật hiển thị số liệu thống kê an toàn trên luồng chính
-                    self.after(0, self._update_stats_ui)
-                    
-                    print(f"📊 [Async Audit] Product {p_id} classified as FAIL ({dtype})")
-
-                # Chạy background thread ngầm
-                t = threading.Thread(target=run_multiclass_audit, args=(roi_copy, frame_copy, product_id, binary_conf))
-                t.daemon = True
-                t.start()
-                
-            elif final_status == "OK" and (current_time - self.last_ok_time) > self.ok_cooldown:
-                # Ghi nhận log sản phẩm đạt chất lượng (OK) vào CSV và lưu ảnh minh chứng
-                predict_result["defect_type"] = "None"
-                product_id = self.logger.log(predict_result, frame)
-                self.last_ok_time = current_time
-                
-                # Cập nhật số liệu thống kê cục bộ
-                self.total_count += 1
-                self.ok_count += 1
-                
-                # Cập nhật bảng lịch sử hiển thị trên giao diện UI
-                self._add_to_history(product_id, final_status, predict_result["confidence"])
-
-            # Cập nhật số lượng hiển thị thực tế (để demo mượt, ta hiển thị trực quan)
-            # Cập nhật số liệu Cards
-            self._update_stats_ui()
-
-            # 5. Chuyển đổi OpenCV Frame ➔ PIL ImageTk để hiển thị trên Label Tkinter
+            # Toàn bộ quyết định AI (ROI → presence → gate → voting → reject/audit/log)
+            # nằm trong lõi pipeline dùng chung; GUI chỉ vẽ HUD và cập nhật widget.
+            result = self.pipeline.process(frame)
+            draw_hud(frame, result)
+            self._apply_result_to_widgets(result)
             self._render_video_frame(frame)
-            
+
         # Lặp lại sau 33ms (đạt xấp xỉ ~30 FPS)
         self.after(33, self._update_video_feed)
+
+    def _apply_result_to_widgets(self, result):
+        """Cập nhật badge trạng thái + card hiệu năng từ kết quả pipeline."""
+        state = result["state"]
+        if state in ("WAITING", "OBJECT_TOO_SMALL"):
+            self.card_perf.configure(text="AI idle (0 FPS)")
+            self.lbl_status_badge.configure(
+                text="⏳ ĐANG CHỜ SẢN PHẨM", text_color="#B0BEC5", fg_color="#263238"
+            )
+        elif state == "GATED":
+            self.card_perf.configure(text="AI gated (0 FPS)")
+            self.lbl_status_badge.configure(
+                text="⚠️ VẬT THỂ KHÔNG HỢP LỆ", text_color="#FFB74D", fg_color="#3A2600"
+            )
+        else:  # OK / FAIL
+            self.card_perf.configure(text=f"{result['avg_latency_ms']:.2f} ms ({result['fps']:.1f} FPS)")
+            self.lbl_status_badge.configure(
+                text="🟢 ĐANG KIỂM TRA SẢN PHẨM", text_color="#4CAF50", fg_color="#0A2F0A"
+            )
+        self._update_stats_ui()
+
+    def _on_pipeline_event(self, event, data):
+        """Nhận sự kiện từ pipeline (có thể từ luồng audit) và marshal an toàn về main thread."""
+        self.after(0, lambda: self._handle_pipeline_event(event, data))
+
+    def _handle_pipeline_event(self, event, data):
+        """Cập nhật bảng lịch sử + thống kê khi pipeline chốt một sản phẩm."""
+        if event == "product_logged" and data.get("status") == "OK":
+            self._add_to_history(data.get("product_id"), "OK", data.get("confidence") or 0.0)
+        elif event == "audit_complete":
+            dtype = data.get("defect_type")
+            self._add_to_history(data.get("product_id"), f"FAIL ({dtype})", data.get("confidence") or 0.0)
+            print(f"📊 [Async Audit] Product {data.get('product_id')} classified as FAIL ({dtype})")
+        self._update_stats_ui()
 
     def _render_video_frame(self, frame):
         """Hiển thị frame OpenCV lên khung video Tkinter."""
@@ -633,19 +390,21 @@ class App(ctkinter.CTk):
         self.lbl_video.configure(image=img_tk, text="")
 
     def _update_stats_ui(self):
-        """Cập nhật các chỉ số hiển thị trên thẻ thống kê."""
-        self.card_total.configure(text=str(self.total_count))
-        
-        ok_percentage = (self.ok_count / self.total_count * 100) if self.total_count > 0 else 100.0
-        self.card_ok.configure(text=f"{self.ok_count} ({ok_percentage:.1f}%)")
-        
-        fail_percentage = (self.fail_count / self.total_count * 100) if self.total_count > 0 else 0.0
-        self.card_fail.configure(text=f"{self.fail_count} ({fail_percentage:.1f}%)")
+        """Cập nhật các chỉ số hiển thị trên thẻ thống kê (đọc từ pipeline — nguồn sự thật duy nhất)."""
+        s = self.pipeline.stats()
+        total, ok, fail = s["total"], s["ok"], s["fail"]
+        self.card_total.configure(text=str(total))
+
+        ok_percentage = (ok / total * 100) if total > 0 else 100.0
+        self.card_ok.configure(text=f"{ok} ({ok_percentage:.1f}%)")
+
+        fail_percentage = (fail / total * 100) if total > 0 else 0.0
+        self.card_fail.configure(text=f"{fail} ({fail_percentage:.1f}%)")
 
         # Cập nhật phân bổ khuyết tật đa lớp (Giai đoạn 4)
         if hasattr(self, "lbl_defect_dist"):
             self.lbl_defect_dist.configure(
-                text=f"💥 Crushed: {self.crushed_count}  |  ✂️ Torn: {self.torn_count}  |  🧹 Dirty: {self.dirty_count}"
+                text=f"💥 Crushed: {s['crushed']}  |  ✂️ Torn: {s['torn']}  |  🧹 Dirty: {s['dirty']}"
             )
 
     def _add_to_history(self, product_id, status, confidence):
@@ -688,19 +447,15 @@ class App(ctkinter.CTk):
         """Nút giả lập: Bơm tín hiệu lỗi FAIL nhân tạo để test hệ thống."""
         if not self.is_scanning:
             # Nếu chưa chạy camera, cho phép cộng trực tiếp vào thống kê để test UI
-            self.total_count += 1
-            self.fail_count += 1
-            product_id = f"P{self.total_count:05d}"
+            fake_total = self.pipeline.register_manual_fail()
+            product_id = f"P{fake_total:05d}"
             self._add_to_history(product_id, "FAIL", 0.9854)
             self._update_stats_ui()
             self.gpio.trigger_reject()
             return
-            
+
         # Nếu đang quét, ép buffer voting có 3 phiếu FAIL liên tiếp để kích hoạt reject tự nhiên
-        self.voting_buffer.clear()
-        self.voting_buffer.append(0)
-        self.voting_buffer.append(0)
-        self.voting_buffer.append(0)
+        self.pipeline.inject_failure_votes()
         print("🚨 Đã bơm tín hiệu lỗi nhân tạo (Inject defect signal)!")
 
     def _export_excel(self):
@@ -721,16 +476,9 @@ class App(ctkinter.CTk):
             "Bạn có chắc chắn muốn reset toàn bộ số liệu thống kê và xóa tất cả lịch sử quét (bao gồm cả file log CSV và ảnh lỗi) không?"
         )
         if confirm:
-            # 1. Reset các biến số liệu trong bộ nhớ
-            self.total_count = 0
-            self.ok_count = 0
-            self.fail_count = 0
-            self.crushed_count = 0
-            self.torn_count = 0
-            self.dirty_count = 0
-            self.inference_times.clear()
-            self.voting_buffer.clear()
-            self.vision.reset_background()
+            # 1. Reset bộ đếm & trạng thái runtime trong lõi pipeline
+            self.pipeline.reset_counts()
+            self.pipeline.reset_runtime()
             self.history_data.clear()
             
             # Cập nhật hiển thị lên UI lập tức
