@@ -103,7 +103,7 @@ uv run scripts/test_image_pipeline.py
 
 ## 🔬 Hướng Dẫn Tái Lập AI & Dataset từ Đầu (Reproduction)
 
-Để phục vụ bàn giao outsource hoặc đào tạo lại mô hình AI đa lớp đạt độ chính xác **93.12%** y hệt máy gốc nhờ hạt giống tĩnh (`RANDOM_SEED = 42`), bạn chỉ cần làm theo hướng dẫn từng bước chi tiết tại:
+Để phục vụ bàn giao outsource hoặc đào tạo lại mô hình AI đa lớp (Validation Accuracy **93.12%**, Test Accuracy thực tế của bản TFLite triển khai **89.09%** trên tập niêm phong 596 ảnh) y hệt máy gốc nhờ hạt giống tĩnh (`RANDOM_SEED = 42`), bạn chỉ cần làm theo hướng dẫn từng bước chi tiết tại:
 👉 **[REPRODUCTION_GUIDE.md](file:///d:/money/2-Comvis%20Box/comvis-box/REPRODUCTION_GUIDE.md)**
 
 ---
