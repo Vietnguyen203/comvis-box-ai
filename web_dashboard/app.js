@@ -46,6 +46,8 @@ async function refreshMetrics() {
   document.querySelector("#passRateMetric").textContent = `${data.pass_rate.toFixed(2)}%`;
   document.querySelector("#fpsMetric").textContent = data.fps.toFixed(1);
   document.querySelector("#latencyMetric").textContent = `${data.avg_latency_ms.toFixed(2)} ms`;
+  document.querySelector("#defectDist").textContent =
+    `Crushed ${data.crushed_count ?? 0} · Torn ${data.torn_count ?? 0} · Dirty ${data.dirty_count ?? 0}`;
 }
 
 async function refreshHistory() {

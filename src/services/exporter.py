@@ -23,8 +23,23 @@ class ExcelExporter:
                 print(f"⚠️ File log CSV không tồn tại tại: {self.log_csv_path}")
                 return False
 
-            # Đọc dữ liệu từ file log CSV
-            df = pd.read_csv(self.log_csv_path)
+            # Đọc dữ liệu từ file log CSV một cách BỀN VỮNG.
+            # Log có thể trộn dòng cũ (5 cột, trước khi thêm defect_type) với dòng mới (6 cột),
+            # khiến pd.read_csv mặc định bị vỡ. Ta đọc thủ công và chuẩn hoá về đúng 6 cột.
+            import csv as _csv
+            EXPECTED_COLS = ["timestamp", "product_id", "result", "confidence", "image_path", "defect_type"]
+            rows = []
+            with open(self.log_csv_path, "r", newline="", encoding="utf-8") as f:
+                reader = _csv.reader(f)
+                next(reader, None)  # bỏ dòng header (có thể là header cũ 5 cột)
+                for raw in reader:
+                    if not raw or not any(field.strip() for field in raw):
+                        continue
+                    raw = (raw + [""] * len(EXPECTED_COLS))[:len(EXPECTED_COLS)]
+                    rows.append(dict(zip(EXPECTED_COLS, raw)))
+            df = pd.DataFrame(rows, columns=EXPECTED_COLS)
+            df["confidence"] = pd.to_numeric(df["confidence"], errors="coerce").fillna(0.0)
+            df["defect_type"] = df["defect_type"].replace("", "None").fillna("None")
 
             # Khởi tạo workbook mới
             wb = Workbook()

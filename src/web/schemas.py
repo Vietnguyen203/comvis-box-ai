@@ -8,6 +8,7 @@ class StatusResponse(BaseModel):
     gate_status: str | None = None
     ai_status: str | None = None
     confidence: float | None = None
+    defect_type: str | None = None
     message: str = ""
 
 
@@ -16,6 +17,9 @@ class MetricsResponse(BaseModel):
     ok_count: int
     fail_count: int
     pass_rate: float
+    crushed_count: int = 0
+    torn_count: int = 0
+    dirty_count: int = 0
     avg_latency_ms: float
     fps: float
 
