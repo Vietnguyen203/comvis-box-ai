@@ -2,7 +2,7 @@
 const translations = {
     en: {
         nav_dashboard: "Dashboard", nav_history: "History", nav_analytics: "Analytics", nav_settings: "Settings",
-        api_connected: "API Connected", page_title: "COMVIS BOX AI - Web Monitoring Dashboard",
+        api_connected: "API Connected", page_title: "COMVIS BOX - Web Monitoring Dashboard",
         kpi_total: "Total Scanned", kpi_passed: "Passed (OK)", kpi_defects: "Defects (FAIL)", kpi_yield: "Yield Rate",
         cam_title: "Live Camera Feed", cam_live: "LIVE", cam_overlay: "PRESS START TO VIEW FEED",
         ctrl_title: "Control Center", ctrl_latency: "AI Latency (FPS)", btn_start: "START SYSTEM", btn_stop: "STOP SYSTEM",
@@ -23,7 +23,7 @@ const translations = {
     },
     vi: {
         nav_dashboard: "Bảng điều khiển", nav_history: "Lịch sử", nav_analytics: "Phân tích", nav_settings: "Cài đặt",
-        api_connected: "Đã kết nối API", page_title: "COMVIS BOX AI - Hệ Thống Giám Sát Web",
+        api_connected: "Đã kết nối API", page_title: "COMVIS BOX - Hệ Thống Giám Sát Web",
         kpi_total: "Tổng Sản Phẩm", kpi_passed: "Đạt (OK)", kpi_defects: "Lỗi (FAIL)", kpi_yield: "Tỉ lệ Đạt",
         cam_title: "Camera Trực Tiếp", cam_live: "TRỰC TIẾP", cam_overlay: "NHẤN START ĐỂ XEM CAMERA",
         ctrl_title: "Trung Tâm Điều Khiển", ctrl_latency: "Độ trễ AI (FPS)", btn_start: "BẮT ĐẦU", btn_stop: "DỪNG LẠI",
@@ -65,17 +65,21 @@ window.changeLanguage = function(lang) {
 
 document.addEventListener('DOMContentLoaded', () => {
     applyTranslations();
-    const btnStart = document.getElementById('btn-start');
-    const btnStop = document.getElementById('btn-stop');
-    const btnExport = document.getElementById('btn-export');
-    const btnReset = document.getElementById('btn-reset');
-
+    
+    const kpiMop = document.getElementById('kpi-mop');
+    const kpiMeo = document.getElementById('kpi-meo');
+    const kpiRach = document.getElementById('kpi-rach');
     const liveCamera = document.getElementById('live-camera');
     const videoOverlay = document.getElementById('video-overlay');
     const scannerLine = document.querySelector('.scanner-line');
+    
+    const btnStart = document.getElementById('btn-start');
+    const btnStop = document.getElementById('btn-stop');
+    const btnExport = document.getElementById('btn-export');
+    const statusText = document.getElementById('status-text');
+    const connectionDot = document.getElementById('connection-dot');
 
     const statusBadge = document.getElementById('status-badge');
-    const statusText = document.getElementById('status-text');
     const cameraStatusText = document.querySelector('.camera-status');
 
     const kpiTotal = document.getElementById('kpi-total');
@@ -102,8 +106,7 @@ document.addEventListener('DOMContentLoaded', () => {
             navItems.forEach(nav => nav.classList.remove('active'));
             // Add active class to clicked
             item.classList.add('active');
-            
-            const pageName = item.querySelector('span').textContent;
+            const pageName = item.getAttribute('data-page');
             
             if (pageName === 'Dashboard') {
                 mainContent.innerHTML = dashboardHTML;
@@ -114,84 +117,242 @@ document.addEventListener('DOMContentLoaded', () => {
                 window.location.reload();
             } else if (pageName === 'History') {
                 mainContent.innerHTML = `
-                    <div class="page-title"><h2>Full Inspection History</h2></div>
-                    <div class="panel"><div class="panel-body">
-                        <p style="color: var(--text-muted)">The full history module is being integrated with the database...</p>
-                    </div></div>
+                    <div class="col-span-12 mb-6 flex justify-between items-end">
+                        <div class="flex flex-col">
+                            <span class="font-data-label text-data-label text-primary uppercase tracking-[0.2em]" data-i18n="hist_title">${translations[currentLang].hist_title}</span>
+                            <h2 class="font-display-lg text-display-lg text-on-surface mt-2 text-2xl font-black">Full Inspection Logs</h2>
+                        </div>
+                        <div class="flex gap-4">
+                            <button class="bg-[#171b28] border border-outline-variant px-4 py-2 rounded-sm flex items-center gap-2 text-[11px] font-bold text-white hover:bg-white/5 transition-all">
+                                <span class="material-symbols-outlined text-[18px]">filter_list</span> FILTER
+                            </button>
+                            <button id="btn-export-history" class="bg-primary/20 text-primary border border-primary/50 px-4 py-2 rounded-sm flex items-center gap-2 text-[11px] font-bold hover:bg-primary hover:text-black transition-all">
+                                <span class="material-symbols-outlined text-[18px]">download</span> <span data-i18n="btn_export">${translations[currentLang].btn_export}</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Filters -->
+                    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+                        <div class="glass-panel p-4 rounded-sm flex flex-col gap-2">
+                            <label class="font-data-label text-[10px] text-on-surface-variant uppercase tracking-widest">Date Range</label>
+                            <input type="date" class="w-full bg-[#171b28] border border-outline-variant/30 rounded-sm p-2 text-xs text-on-surface focus:border-primary focus:outline-none">
+                        </div>
+                        <div class="glass-panel p-4 rounded-sm flex flex-col gap-2">
+                            <label class="font-data-label text-[10px] text-on-surface-variant uppercase tracking-widest">Status</label>
+                            <select class="w-full bg-[#171b28] border border-outline-variant/30 rounded-sm p-2 text-xs text-on-surface focus:border-primary focus:outline-none">
+                                <option value="all">All Results</option>
+                                <option value="ok">PASS (OK)</option>
+                                <option value="fail">DEFECT (FAIL)</option>
+                            </select>
+                        </div>
+                        <div class="glass-panel p-4 rounded-sm flex flex-col gap-2">
+                            <label class="font-data-label text-[10px] text-on-surface-variant uppercase tracking-widest">Defect Type</label>
+                            <select class="w-full bg-[#171b28] border border-outline-variant/30 rounded-sm p-2 text-xs text-on-surface focus:border-primary focus:outline-none">
+                                <option value="all">All Types</option>
+                                <option value="mop">Dented</option>
+                                <option value="meo">Distorted</option>
+                                <option value="rach">Torn</option>
+                            </select>
+                        </div>
+                        <div class="glass-panel p-4 rounded-sm flex flex-col gap-2">
+                            <label class="font-data-label text-[10px] text-on-surface-variant uppercase tracking-widest">Search ID</label>
+                            <div class="relative">
+                                <span class="material-symbols-outlined absolute left-2 top-2 text-outline-variant text-[16px]">search</span>
+                                <input type="text" placeholder="Enter Product ID..." class="w-full bg-[#171b28] border border-outline-variant/30 rounded-sm py-2 pl-8 pr-2 text-xs text-on-surface focus:border-primary focus:outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Main Table -->
+                    <div class="glass-panel rounded-sm overflow-hidden flex flex-col min-h-[500px]">
+                        <div class="overflow-x-auto flex-1">
+                            <table class="w-full text-left border-collapse">
+                                <thead class="bg-white/[0.02]">
+                                    <tr>
+                                        <th class="px-8 py-4 font-data-label text-[10px] text-on-surface-variant uppercase tracking-[0.2em] border-b border-white/5" data-i18n="th_time">${translations[currentLang].th_time}</th>
+                                        <th class="px-8 py-4 font-data-label text-[10px] text-on-surface-variant uppercase tracking-[0.2em] border-b border-white/5" data-i18n="th_id">${translations[currentLang].th_id}</th>
+                                        <th class="px-8 py-4 font-data-label text-[10px] text-on-surface-variant uppercase tracking-[0.2em] border-b border-white/5" data-i18n="th_result">${translations[currentLang].th_result}</th>
+                                        <th class="px-8 py-4 font-data-label text-[10px] text-on-surface-variant uppercase tracking-[0.2em] border-b border-white/5" data-i18n="th_defect">${translations[currentLang].th_defect}</th>
+                                        <th class="px-8 py-4 font-data-label text-[10px] text-on-surface-variant uppercase tracking-[0.2em] border-b border-white/5" data-i18n="th_conf">${translations[currentLang].th_conf}</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-white/[0.03]" id="full-history-tbody">
+                                    <tr><td colspan="5" class="p-8 text-center text-on-surface-variant text-sm"><span class="material-symbols-outlined animate-spin text-2xl mb-2">sync</span><br>Loading database records...</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <div class="px-6 py-4 border-t border-white/5 flex justify-between items-center bg-black/20">
+                            <span class="text-xs text-on-surface-variant font-data-label">Showing 1 to 15 of 2,841 entries</span>
+                            <div class="flex gap-1">
+                                <button class="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-sm hover:bg-white/10 text-on-surface-variant"><span class="material-symbols-outlined text-sm">chevron_left</span></button>
+                                <button class="w-8 h-8 flex items-center justify-center bg-primary text-black font-bold border border-primary rounded-sm text-xs">1</button>
+                                <button class="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-sm hover:bg-white/10 text-xs">2</button>
+                                <button class="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-sm hover:bg-white/10 text-xs">3</button>
+                                <span class="w-8 h-8 flex items-center justify-center text-xs">...</span>
+                                <button class="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-sm hover:bg-white/10 text-xs">190</button>
+                                <button class="w-8 h-8 flex items-center justify-center bg-white/5 border border-white/10 rounded-sm hover:bg-white/10 text-on-surface-variant"><span class="material-symbols-outlined text-sm">chevron_right</span></button>
+                            </div>
+                        </div>
+                    </div>
                 `;
+                
+                // Fetch the real history data to populate the table!
+                setTimeout(async () => {
+                    const tbody = document.getElementById('full-history-tbody');
+                    if(tbody) {
+                        try {
+                            const response = await fetch('/api/metrics');
+                            if (response.ok) {
+                                const data = await response.json();
+                                if(data.history && data.history.length > 0) {
+                                    tbody.innerHTML = '';
+                                    data.history.forEach(item => {
+                                        const tr = document.createElement('tr');
+                                        tr.className = 'table-row-hover transition-colors';
+                                        
+                                        const isOk = item.result === 'OK';
+                                        const statusHtml = isOk 
+                                            ? '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-secondary/10 text-secondary border border-secondary/20 text-[10px] font-bold tracking-wider"><span class="w-1.5 h-1.5 rounded-full bg-secondary shadow-[0_0_5px_rgba(78,222,163,0.8)]"></span> PASS</span>'
+                                            : '<span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-sm bg-error/10 text-error border border-error/20 text-[10px] font-bold tracking-wider"><span class="w-1.5 h-1.5 rounded-full bg-error shadow-[0_0_5px_rgba(255,180,171,0.8)]"></span> FAIL</span>';
+                            
+                                        const defectHtml = isOk 
+                                            ? '<span class="text-on-surface-variant opacity-50">-</span>'
+                                            : `<span class="text-error font-bold uppercase">${item.defect_type || 'Unknown'}</span>`;
+                                            
+                                        const confClass = item.confidence >= 90 ? 'text-secondary' : (item.confidence >= 70 ? 'text-primary' : 'text-error');
+                                        const confHtml = isOk ? '<span class="text-on-surface-variant opacity-50">-</span>' : `<span class="${confClass} font-data-value">${item.confidence.toFixed(1)}%</span>`;
+                            
+                                        tr.innerHTML = `
+                                            <td class="px-8 py-3 whitespace-nowrap"><span class="mono-data text-on-surface-variant text-xs">${item.time}</span></td>
+                                            <td class="px-8 py-3 whitespace-nowrap"><span class="mono-data font-medium text-white">${item.id}</span></td>
+                                            <td class="px-8 py-3 whitespace-nowrap">${statusHtml}</td>
+                                            <td class="px-8 py-3 whitespace-nowrap text-xs">${defectHtml}</td>
+                                            <td class="px-8 py-3 whitespace-nowrap">${confHtml}</td>
+                                        `;
+                                        tbody.appendChild(tr);
+                                    });
+                                } else {
+                                    tbody.innerHTML = `<tr><td colspan="5" class="p-8 text-center text-on-surface-variant text-sm">${translations[currentLang].hist_empty || 'No history data available.'}</td></tr>`;
+                                }
+                            }
+                        } catch(e) {
+                            tbody.innerHTML = '<tr><td colspan="5" class="p-8 text-center text-error text-sm">Failed to load history data.</td></tr>';
+                        }
+                    }
+                }, 500);
             } else if (pageName === 'Settings' || pageName === 'Cài đặt') {
                 mainContent.innerHTML = `
-                    <div class="page-title" style="margin-bottom: 20px;"><h2 data-i18n="set_title">${translations[currentLang].set_title}</h2></div>
-                    <div class="settings-grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px;">
-                        
-                        <!-- AI Configuration -->
-                        <div class="panel">
-                            <div class="panel-header">
-                                <h3><i class="fa-solid fa-brain" style="color: #a855f7"></i> <span data-i18n="set_ai">${translations[currentLang].set_ai}</span></h3>
-                            </div>
-                            <div class="panel-body">
-                                <div style="margin-bottom: 20px;">
-                                    <label style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 13px;" data-i18n="set_conf">${translations[currentLang].set_conf}</label>
-                                    <input type="range" min="0" max="100" value="85" style="width: 100%; accent-color: var(--accent-blue);">
-                                    <div style="text-align: right; font-size: 12px; color: var(--text-main); font-weight: bold; margin-top: 5px;">85.0 %</div>
-                                </div>
-                                <div style="margin-bottom: 20px;">
-                                    <label style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 13px;" data-i18n="set_sens">${translations[currentLang].set_sens}</label>
-                                    <select style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); color: #fff; border: 1px solid var(--border-color); border-radius: 6px; outline: none; font-family: var(--font-sans);">
-                                        <option data-i18n="set_sens_high">${translations[currentLang].set_sens_high}</option>
-                                        <option selected data-i18n="set_sens_med">${translations[currentLang].set_sens_med}</option>
-                                        <option data-i18n="set_sens_low">${translations[currentLang].set_sens_low}</option>
-                                    </select>
-                                </div>
-                            </div>
+                    <div class="col-span-12 mb-4">
+                        <div class="flex flex-col">
+                            <span class="font-data-label text-data-label text-secondary uppercase tracking-[0.2em]" data-i18n="set_title">${translations[currentLang].set_title}</span>
+                            <h2 class="font-display-lg text-display-lg text-on-surface mt-2 text-2xl font-black">Engine Settings</h2>
+                            <p class="text-on-surface-variant max-w-2xl mt-2 text-sm">Adjust core AI processing parameters and system-wide behavioral configurations for automated quality detection pipelines.</p>
                         </div>
-                        
-                        <!-- Hardware Configuration -->
-                        <div class="panel">
-                            <div class="panel-header">
-                                <h3><i class="fa-solid fa-camera" style="color: var(--accent-blue)"></i> <span data-i18n="set_hw">${translations[currentLang].set_hw}</span></h3>
+                    </div>
+                    <div class="grid grid-cols-12 gap-8 mt-6">
+                        <!-- Section 1: AI Configuration -->
+                        <section class="col-span-12 lg:col-span-7">
+                            <div class="glass-panel p-8 h-full flex flex-col rounded-xl overflow-hidden relative">
+                                <div class="absolute top-0 left-0 w-1 h-full bg-primary/40"></div>
+                                <div class="flex items-center mb-8">
+                                    <span class="material-symbols-outlined text-primary mr-3 text-2xl">psychology</span>
+                                    <h3 class="font-headline-md text-headline-md text-on-surface uppercase tracking-wide text-lg font-bold" data-i18n="set_ai">${translations[currentLang].set_ai}</h3>
+                                </div>
+                                <div class="space-y-12 py-4">
+                                    <!-- AI Confidence Threshold -->
+                                    <div class="space-y-6">
+                                        <div class="flex justify-between items-end">
+                                            <div>
+                                                <h4 class="font-data-label text-data-label text-primary uppercase font-bold" data-i18n="set_conf">${translations[currentLang].set_conf}</h4>
+                                            </div>
+                                            <span class="font-data-value text-data-value text-2xl text-secondary font-black" id="threshold-value">85%</span>
+                                        </div>
+                                        <div class="relative pt-2">
+                                            <input class="w-full" id="threshold-slider" max="100" min="0" type="range" value="85" oninput="document.getElementById('threshold-value').innerText = this.value + '%'"/>
+                                            <div class="flex justify-between mt-4">
+                                                <span class="font-data-label text-[10px] text-outline">0%</span>
+                                                <span class="font-data-label text-[10px] text-outline">50%</span>
+                                                <span class="font-data-label text-[10px] text-outline">100%</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <!-- Detection Sensitivity -->
+                                    <div class="space-y-4">
+                                        <div>
+                                            <h4 class="font-data-label text-data-label text-primary uppercase font-bold" data-i18n="set_sens">${translations[currentLang].set_sens}</h4>
+                                        </div>
+                                        <select class="w-full bg-[#171b28] border border-outline-variant/30 rounded-lg p-3 text-sm text-on-surface focus:outline-none focus:border-primary">
+                                            <option data-i18n="set_sens_high">${translations[currentLang].set_sens_high}</option>
+                                            <option selected data-i18n="set_sens_med">${translations[currentLang].set_sens_med}</option>
+                                            <option data-i18n="set_sens_low">${translations[currentLang].set_sens_low}</option>
+                                        </select>
+                                    </div>
+                                </div>
                             </div>
-                            <div class="panel-body">
-                                <div style="margin-bottom: 20px;">
-                                    <label style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 13px;" data-i18n="lang_title">${translations[currentLang].lang_title}</label>
-                                    <select onchange="window.changeLanguage(this.value)" style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); color: #fff; border: 1px solid var(--border-color); border-radius: 6px; outline: none; font-family: var(--font-sans);">
-                                        <option value="en" ${currentLang === 'en' ? 'selected' : ''}>English</option>
-                                        <option value="vi" ${currentLang === 'vi' ? 'selected' : ''}>Tiếng Việt</option>
-                                    </select>
+                        </section>
+
+                        <!-- Section 2: System Settings -->
+                        <section class="col-span-12 lg:col-span-5">
+                            <div class="glass-panel p-8 h-full flex flex-col rounded-xl overflow-hidden relative">
+                                <div class="absolute top-0 left-0 w-1 h-full bg-secondary/40"></div>
+                                <div class="flex items-center mb-8">
+                                    <span class="material-symbols-outlined text-secondary mr-3 text-2xl">settings_suggest</span>
+                                    <h3 class="font-headline-md text-headline-md text-on-surface uppercase tracking-wide text-lg font-bold" data-i18n="set_hw">${translations[currentLang].set_hw}</h3>
                                 </div>
-                                <div style="margin-bottom: 20px;">
-                                    <label style="display: block; margin-bottom: 8px; color: var(--text-muted); font-size: 13px;" data-i18n="set_cam">${translations[currentLang].set_cam}</label>
-                                    <select style="width: 100%; padding: 10px; background: rgba(0,0,0,0.2); color: #fff; border: 1px solid var(--border-color); border-radius: 6px; outline: none; font-family: var(--font-sans);">
-                                        <option selected data-i18n="set_cam_0">${translations[currentLang].set_cam_0}</option>
-                                        <option data-i18n="set_cam_1">${translations[currentLang].set_cam_1}</option>
-                                        <option data-i18n="set_cam_2">${translations[currentLang].set_cam_2}</option>
-                                    </select>
+                                <div class="space-y-8 flex-1">
+                                    <!-- Language -->
+                                    <div class="space-y-2">
+                                        <label class="font-data-label text-data-label text-on-surface-variant uppercase text-xs" data-i18n="lang_title">${translations[currentLang].lang_title}</label>
+                                        <select onchange="window.changeLanguage(this.value)" class="w-full bg-[#171b28] border border-outline-variant/30 rounded-lg p-3 text-sm text-on-surface focus:outline-none focus:border-primary">
+                                            <option value="en" ${currentLang === 'en' ? 'selected' : ''}>English (US)</option>
+                                            <option value="vi" ${currentLang === 'vi' ? 'selected' : ''}>Tiếng Việt (Vietnam)</option>
+                                        </select>
+                                    </div>
+                                    <!-- Camera Source -->
+                                    <div class="space-y-2">
+                                        <label class="font-data-label text-data-label text-on-surface-variant uppercase text-xs" data-i18n="set_cam">${translations[currentLang].set_cam}</label>
+                                        <select class="w-full bg-[#171b28] border border-outline-variant/30 rounded-lg p-3 text-sm text-on-surface focus:outline-none focus:border-primary">
+                                            <option selected data-i18n="set_cam_0">${translations[currentLang].set_cam_0}</option>
+                                            <option data-i18n="set_cam_1">${translations[currentLang].set_cam_1}</option>
+                                            <option data-i18n="set_cam_2">${translations[currentLang].set_cam_2}</option>
+                                        </select>
+                                    </div>
+                                    <!-- Toggles -->
+                                    <div class="space-y-4 pt-4">
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-data-label text-data-label text-on-surface text-sm" data-i18n="set_save_fail">${translations[currentLang].set_save_fail}</span>
+                                            <div class="relative inline-block w-12 h-6">
+                                                <input checked="" class="peer hidden" id="toggle-save" type="checkbox"/>
+                                                <label class="absolute cursor-pointer top-0 left-0 right-0 bottom-0 bg-[#313442] rounded-full border border-[#859399] peer-checked:bg-primary/20 peer-checked:border-primary transition-all duration-300 before:content-[''] before:absolute before:h-4 before:w-4 before:left-1 before:bottom-1 before:bg-[#859399] before:rounded-full before:transition-all before:duration-300 peer-checked:before:translate-x-6 peer-checked:before:bg-primary" for="toggle-save"></label>
+                                            </div>
+                                        </div>
+                                        <div class="flex items-center justify-between">
+                                            <span class="font-data-label text-data-label text-on-surface text-sm" data-i18n="set_sound">${translations[currentLang].set_sound}</span>
+                                            <div class="relative inline-block w-12 h-6">
+                                                <input class="peer hidden" id="toggle-alarm" type="checkbox"/>
+                                                <label class="absolute cursor-pointer top-0 left-0 right-0 bottom-0 bg-[#313442] rounded-full border border-[#859399] peer-checked:bg-secondary/20 peer-checked:border-secondary transition-all duration-300 before:content-[''] before:absolute before:h-4 before:w-4 before:left-1 before:bottom-1 before:bg-[#859399] before:rounded-full before:transition-all before:duration-300 peer-checked:before:translate-x-6 peer-checked:before:bg-secondary" for="toggle-alarm"></label>
+                                            </div>
+                                        </div>
+                                    </div>
                                 </div>
-                                <div style="margin-bottom: 25px; display: flex; flex-direction: column; gap: 12px;">
-                                    <label style="display: flex; align-items: center; gap: 10px; color: var(--text-main); font-size: 13px; cursor: pointer;">
-                                        <input type="checkbox" checked style="accent-color: var(--status-ok); width: 16px; height: 16px;">
-                                        <span data-i18n="set_save_fail">${translations[currentLang].set_save_fail}</span>
-                                    </label>
-                                    <label style="display: flex; align-items: center; gap: 10px; color: var(--text-main); font-size: 13px; cursor: pointer;">
-                                        <input type="checkbox" style="accent-color: var(--status-ok); width: 16px; height: 16px;">
-                                        <span data-i18n="set_sound">${translations[currentLang].set_sound}</span>
-                                    </label>
+                                <!-- CTA Button -->
+                                <div class="mt-12">
+                                    <button class="w-full py-4 bg-primary text-[#003543] font-bold uppercase tracking-widest rounded-lg flex items-center justify-center gap-3 transition-all neon-glow-primary group" onclick="alert('Success!')">
+                                        <span class="material-symbols-outlined text-xl group-hover:rotate-12 transition-transform">save</span>
+                                        <span data-i18n="btn_save_set">${translations[currentLang].btn_save_set}</span>
+                                    </button>
                                 </div>
-                                
-                                <button class="btn btn-primary btn-glow" style="width: 100%;" onclick="alert('Success!')">
-                                    <i class="fa-solid fa-floppy-disk"></i> <span data-i18n="btn_save_set">${translations[currentLang].btn_save_set}</span>
-                                </button>
                             </div>
-                        </div>
-                        
+                        </section>
                     </div>
                 `;
             } else {
                 mainContent.innerHTML = `
-                    <div class="page-title"><h2>${pageName}</h2></div>
-                    <div class="panel"><div class="panel-body">
-                        <p style="color: var(--text-muted)"><i class="fa-solid fa-person-digging"></i> Module ${pageName} is under construction for phase 2.</p>
-                    </div></div>
+                    <div class="mb-6"><h2 class="font-display-lg text-[22px] font-black text-white tracking-tight uppercase">${pageName}</h2></div>
+                    <div class="glass-panel p-6 rounded-sm">
+                        <p class="text-on-surface-variant flex items-center gap-2"><span class="material-symbols-outlined">engineering</span> Module ${pageName} is under construction for phase 2.</p>
+                    </div>
                 `;
             }
         });
@@ -252,8 +413,8 @@ document.addEventListener('DOMContentLoaded', () => {
     function updateStatus(data) {
         isRunning = data.running;
         
-        btnStart.disabled = isRunning;
-        btnStop.disabled = !isRunning;
+        if (btnStart) btnStart.disabled = isRunning;
+        if (btnStop) btnStop.disabled = !isRunning;
 
         if (isRunning) {
             liveCamera.style.display = 'block';
@@ -336,13 +497,9 @@ document.addEventListener('DOMContentLoaded', () => {
         let rach = fail - mop - meo;
         if(fail === 0) { mop = 0; meo = 0; rach = 0; }
         
-        const mopEl = document.getElementById('kpi-mop');
-        const meoEl = document.getElementById('kpi-meo');
-        const rachEl = document.getElementById('kpi-rach');
-        
-        if(mopEl) mopEl.textContent = mop;
-        if(meoEl) meoEl.textContent = meo;
-        if(rachEl) rachEl.textContent = rach;
+        if(kpiMop) kpiMop.textContent = mop;
+        if(kpiMeo) kpiMeo.textContent = meo;
+        if(kpiRach) kpiRach.textContent = rach;
 
         kpiYield.textContent = `${data.pass_rate.toFixed(1)}%`;
         yieldProgress.style.width = `${data.pass_rate}%`;
@@ -396,46 +553,41 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    // Event Listeners
-    btnStart.addEventListener('click', async () => {
-        btnStart.disabled = true;
-        btnStart.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span data-i18n="btn_starting">${translations[currentLang].btn_starting}</span>`;
-        await postCommand('start');
-        btnStart.innerHTML = `<i class="fa-solid fa-play"></i> <span data-i18n="btn_start">${translations[currentLang].btn_start}</span>`;
-        fetchStatus();
-    });
-
-    btnStop.addEventListener('click', async () => {
-        btnStop.disabled = true;
-        btnStop.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span data-i18n="btn_stopping">${translations[currentLang].btn_stopping}</span>`;
-        await postCommand('stop');
-        btnStop.innerHTML = `<i class="fa-solid fa-stop"></i> <span data-i18n="btn_stop">${translations[currentLang].btn_stop}</span>`;
-        fetchStatus();
-    });
-
-    btnReset.addEventListener('click', async () => {
-        if(confirm(currentLang === 'vi' ? 'Bạn có chắc chắn muốn khôi phục cài đặt gốc và xóa lịch sử không?' : 'Are you sure you want to factory reset all data and history?')) {
-            await postCommand('reset');
+    if (btnStart) {
+        btnStart.addEventListener('click', async () => {
+            btnStart.disabled = true;
+            btnStart.textContent = translations[currentLang].btn_starting;
+            await postCommand('start');
+            btnStart.textContent = translations[currentLang].btn_start;
             fetchStatus();
-            fetchMetrics();
-            fetchHistory();
-        }
-    });
+        });
+    }
 
-    btnExport.addEventListener('click', async () => {
-        btnExport.disabled = true;
-        btnExport.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> <span data-i18n="btn_exporting">${translations[currentLang].btn_exporting}</span>`;
-        const res = await postCommand('export');
-        if (res.ok) {
-            alert(currentLang === 'vi' ? 'Xuất báo cáo thành công! Đường dẫn: ' + res.path : 'Export successful! Path: ' + res.path);
-        } else {
-            alert(currentLang === 'vi' ? 'Lỗi xuất báo cáo. Chắc chắn rằng đã có dữ liệu quét.' : 'Export failed. Make sure there is data.');
-        }
-        btnExport.innerHTML = `<i class="fa-solid fa-file-excel"></i> <span data-i18n="btn_export">${translations[currentLang].btn_export}</span>`;
-        btnExport.disabled = false;
-    });
+    if (btnStop) {
+        btnStop.addEventListener('click', async () => {
+            btnStop.disabled = true;
+            btnStop.textContent = translations[currentLang].btn_stopping;
+            await postCommand('stop');
+            btnStop.textContent = translations[currentLang].btn_stop;
+            fetchStatus();
+        });
+    }
 
-    // Start Polling Loop
+    if (btnExport) {
+        btnExport.addEventListener('click', async () => {
+            btnExport.disabled = true;
+            btnExport.textContent = translations[currentLang].btn_exporting;
+            const res = await postCommand('export');
+            if (res.ok) {
+                alert(currentLang === 'vi' ? 'Xuất báo cáo thành công! Đường dẫn: ' + res.path : 'Export successful! Path: ' + res.path);
+            } else {
+                alert(currentLang === 'vi' ? 'Lỗi xuất báo cáo. Chắc chắn rằng đã có dữ liệu quét.' : 'Export failed. Make sure there is data.');
+            }
+            btnExport.textContent = translations[currentLang].btn_export;
+            btnExport.disabled = false;
+        });
+    }
+
     setInterval(() => {
         fetchStatus();
         fetchMetrics();
