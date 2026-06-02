@@ -9,7 +9,13 @@ from datetime import datetime
 
 from src.web.state import state
 from src.web.schemas import StatusResponse, MetricsResponse, ControlResponse
-from src.web.pipeline import WebPipeline
+try:
+    from src.web.pipeline import WebPipeline
+    HAS_AI = True
+except ImportError as e:
+    print(f"WARNING: AI modules could not be loaded ({e}). The Web UI will run in Demo mode.")
+    HAS_AI = False
+
 from src.services.exporter import ExcelExporter
 from src.services.logger import Logger
 
@@ -20,14 +26,26 @@ def load_config():
         return yaml.safe_load(f)
 
 config = load_config()
-pipeline = WebPipeline(config)
+
+if HAS_AI:
+    pipeline = WebPipeline(config)
+else:
+    class DummyWebPipeline:
+        def start(self):
+            state.is_scanning = True
+            return True
+        def stop(self):
+            state.is_scanning = False
+            return True
+    pipeline = DummyWebPipeline()
+
 logger = Logger(config)
 
 @app.get("/api/status", response_model=StatusResponse)
 def get_status():
     return StatusResponse(
         running=state.is_scanning,
-        status=state.status,
+        status=getattr(state, 'status', state.ai_status),
         pipeline_state=state.pipeline_state,
         gate_status=state.gate_status,
         ai_status=state.ai_status,
@@ -124,3 +142,20 @@ def export_excel():
 
 # Mount frontend
 app.mount("/", StaticFiles(directory="web_dashboard", html=True), name="static")
+
+@app.on_event("startup")
+def startup_event():
+    print("\n" + "="*60)
+    print("🚀 COMVIS BOX AI - WEB DASHBOARD IS READY!")
+    # Sử dụng mã màu ANSI để in đậm và tô màu xanh cho link
+    print("👉 Mở đường link sau để xem giao diện: \033[1;36mhttp://127.0.0.1:8000\033[0m")
+    print("="*60 + "\n")
+    
+    # Tự động mở trình duyệt web luôn
+    import webbrowser
+    import threading
+    def open_browser():
+        import time
+        time.sleep(1) # Đợi 1s cho server khởi động hẳn
+        webbrowser.open("http://127.0.0.1:8000")
+    threading.Thread(target=open_browser).start()
