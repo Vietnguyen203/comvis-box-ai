@@ -22,25 +22,25 @@
             <nav class="sidebar-nav">
                 <a href="#" class="nav-item active">
                     <i class="fa-solid fa-chart-line"></i>
-                    <span>Dashboard</span>
+                    <span data-i18n="nav_dashboard">Dashboard</span>
                 </a>
                 <a href="#" class="nav-item">
                     <i class="fa-solid fa-clock-rotate-left"></i>
-                    <span>History</span>
+                    <span data-i18n="nav_history">History</span>
                 </a>
                 <a href="#" class="nav-item">
                     <i class="fa-solid fa-chart-pie"></i>
-                    <span>Analytics</span>
+                    <span data-i18n="nav_analytics">Analytics</span>
                 </a>
                 <a href="#" class="nav-item">
                     <i class="fa-solid fa-gear"></i>
-                    <span>Settings</span>
+                    <span data-i18n="nav_settings">Settings</span>
                 </a>
             </nav>
             <div class="sidebar-footer">
                 <div class="system-status-indicator">
                     <div id="connection-dot" class="status-dot green"></div>
-                    <span>API Connected</span>
+                    <span data-i18n="api_connected">API Connected</span>
                 </div>
             </div>
         </aside>
@@ -51,7 +51,7 @@
             <header class="top-header">
                 <div class="header-search">
                     <i class="fa-solid fa-magnifying-glass"></i>
-                    <input type="text" placeholder="Search product ID or scan log...">
+                    <input type="text" id="search-input" placeholder="Search product ID or scan log...">
                 </div>
                 <div class="header-right">
                     <div class="clock" id="live-clock">00:00:00</div>
@@ -70,7 +70,7 @@
             <!-- DASHBOARD CONTENT -->
             <main class="dashboard-content">
                 <div class="page-title">
-                    <h2>COMVIS BOX AI - Web Monitoring Dashboard</h2>
+                    <h2 data-i18n="page_title">COMVIS BOX AI - Web Monitoring Dashboard</h2>
                     <div class="global-status">
                         <div id="status-badge" class="status-badge stopped">
                             <i class="fa-solid fa-power-off"></i>
@@ -84,28 +84,33 @@
                     <div class="kpi-card">
                         <div class="kpi-icon blue"><i class="fa-solid fa-boxes-stacked"></i></div>
                         <div class="kpi-info">
-                            <h3>Total Scanned</h3>
+                            <h3 data-i18n="kpi_total">Total Scanned</h3>
                             <div class="kpi-value" id="kpi-total">0</div>
                         </div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-icon green"><i class="fa-solid fa-check-circle"></i></div>
                         <div class="kpi-info">
-                            <h3>Passed (OK)</h3>
+                            <h3 data-i18n="kpi_passed">Passed (OK)</h3>
                             <div class="kpi-value" id="kpi-ok">0</div>
                         </div>
                     </div>
-                    <div class="kpi-card">
+                    <div class="kpi-card" style="position: relative;">
                         <div class="kpi-icon red"><i class="fa-solid fa-triangle-exclamation"></i></div>
                         <div class="kpi-info">
-                            <h3>Defects (FAIL)</h3>
+                            <h3 data-i18n="kpi_defects">Defects (FAIL)</h3>
                             <div class="kpi-value" id="kpi-fail">0</div>
+                            <div style="font-size: 11px; color: var(--text-muted); margin-top: 4px; display: flex; gap: 8px;">
+                                <span><span style="color:#ef4444">●</span> <span data-i18n="lbl_mop">Dented</span>: <span id="kpi-mop">0</span></span>
+                                <span><span style="color:#f59e0b">●</span> <span data-i18n="lbl_meo">Distorted</span>: <span id="kpi-meo">0</span></span>
+                                <span><span style="color:#f97316">●</span> <span data-i18n="lbl_rach">Torn</span>: <span id="kpi-rach">0</span></span>
+                            </div>
                         </div>
                     </div>
                     <div class="kpi-card">
                         <div class="kpi-icon purple"><i class="fa-solid fa-percent"></i></div>
                         <div class="kpi-info">
-                            <h3>Yield Rate</h3>
+                            <h3 data-i18n="kpi_yield">Yield Rate</h3>
                             <div class="kpi-value" id="kpi-yield">100.0%</div>
                             <div class="progress-bar-bg">
                                 <div class="progress-bar-fill" id="yield-progress" style="width: 100%;"></div>
@@ -119,16 +124,14 @@
                     <!-- CAMERA VIEW -->
                     <div class="panel camera-panel">
                         <div class="panel-header">
-                            <h3><i class="fa-solid fa-video"></i> Live Camera Feed</h3>
+                            <h3><i class="fa-solid fa-video"></i> <span data-i18n="cam_title">Live Camera Feed</span></h3>
                             <div class="camera-status">
-                                <span class="blinking-dot"></span> LIVE
+                                <span class="blinking-dot"></span> <span data-i18n="cam_live">LIVE</span>
                             </div>
                         </div>
                         <div class="panel-body video-container">
-                            <img id="live-camera" src="" alt="Camera Stream Will Appear Here" />
-                            <div id="video-overlay" class="video-overlay">PRESS START TO VIEW FEED</div>
-                            
-                            <!-- Scanner HUD Effect (Optional) -->
+                            <img id="live-camera" src="" alt="Camera Stream" />
+                            <div id="video-overlay" class="video-overlay" data-i18n="cam_overlay">PRESS START TO VIEW FEED</div>
                             <div class="scanner-line"></div>
                         </div>
                     </div>
@@ -136,27 +139,27 @@
                     <!-- CONTROLS & METRICS -->
                     <div class="panel controls-panel">
                         <div class="panel-header">
-                            <h3><i class="fa-solid fa-sliders"></i> Control Center</h3>
+                            <h3><i class="fa-solid fa-sliders"></i> <span data-i18n="ctrl_title">Control Center</span></h3>
                         </div>
                         <div class="panel-body">
                             <div class="latency-meter">
-                                <div class="meter-label">AI Latency (FPS)</div>
+                                <div class="meter-label" data-i18n="ctrl_latency">AI Latency (FPS)</div>
                                 <div class="meter-value" id="kpi-fps">0.0 ms</div>
                             </div>
 
                             <div class="action-buttons">
                                 <button id="btn-start" class="btn btn-primary btn-glow">
-                                    <i class="fa-solid fa-play"></i> START SYSTEM
+                                    <i class="fa-solid fa-play"></i> <span data-i18n="btn_start">START SYSTEM</span>
                                 </button>
                                 <button id="btn-stop" class="btn btn-danger" disabled>
-                                    <i class="fa-solid fa-stop"></i> STOP SYSTEM
+                                    <i class="fa-solid fa-stop"></i> <span data-i18n="btn_stop">STOP SYSTEM</span>
                                 </button>
                                 <div class="divider"></div>
                                 <button id="btn-export" class="btn btn-secondary">
-                                    <i class="fa-solid fa-file-excel"></i> Export Report
+                                    <i class="fa-solid fa-file-excel"></i> <span data-i18n="btn_export">Export Report</span>
                                 </button>
                                 <button id="btn-reset" class="btn btn-warning">
-                                    <i class="fa-solid fa-rotate-right"></i> Factory Reset
+                                    <i class="fa-solid fa-rotate-right"></i> <span data-i18n="btn_reset">Factory Reset</span>
                                 </button>
                             </div>
                         </div>
@@ -166,24 +169,24 @@
                 <!-- BOTTOM ROW: HISTORY -->
                 <div class="panel history-panel">
                     <div class="panel-header">
-                        <h3><i class="fa-solid fa-clipboard-list"></i> Recent Inspection Logs</h3>
+                        <h3><i class="fa-solid fa-clipboard-list"></i> <span data-i18n="hist_title">Recent Inspection Logs</span></h3>
                         <button class="btn-icon"><i class="fa-solid fa-ellipsis-vertical"></i></button>
                     </div>
                     <div class="panel-body table-responsive">
                         <table class="data-table">
                             <thead>
                                 <tr>
-                                    <th>TIME</th>
-                                    <th>PRODUCT ID</th>
-                                    <th>INSPECTION RESULT</th>
-                                    <th>DEFECT TYPE</th>
-                                    <th>AI CONFIDENCE</th>
+                                    <th data-i18n="th_time">TIME</th>
+                                    <th data-i18n="th_id">PRODUCT ID</th>
+                                    <th data-i18n="th_result">INSPECTION RESULT</th>
+                                    <th data-i18n="th_defect">DEFECT TYPE</th>
+                                    <th data-i18n="th_conf">AI CONFIDENCE</th>
                                 </tr>
                             </thead>
                             <tbody id="history-tbody">
                                 <!-- Populated by JS -->
                                 <tr>
-                                    <td colspan="5" class="text-center">No scan history yet.</td>
+                                    <td colspan="5" class="text-center" data-i18n="hist_empty">No scan history yet.</td>
                                 </tr>
                             </tbody>
                         </table>

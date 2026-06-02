@@ -22,6 +22,7 @@ class HistoryItem(BaseModel):
     timestamp: str
     product_id: str
     result: str
+    defect_type: Optional[str] = "N/A"
     confidence: float
     image_path: str
 

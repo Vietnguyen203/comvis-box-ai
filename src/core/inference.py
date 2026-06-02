@@ -53,7 +53,10 @@ class InferenceEngine:
             import random
             status = random.choice(["OK", "FAIL"])
             conf = round(random.uniform(0.70, 0.99), 2)
-            return {"status": status, "confidence": conf, "bbox": None}
+            defect_type = "N/A"
+            if status == "FAIL":
+                defect_type = random.choice(["Móp", "Méo", "Rách"])
+            return {"status": status, "confidence": conf, "bbox": None, "defect_type": defect_type}
 
         try:
             import cv2
@@ -85,7 +88,8 @@ class InferenceEngine:
             return {
                 "status": status,
                 "confidence": round(float(prediction), 4),
-                "bbox": None  # TODO: Thành viên A bổ sung XAI Grad-CAM
+                "bbox": None,  # TODO: Thành viên A bổ sung XAI Grad-CAM
+                "defect_type": "N/A"
             }
 
         except Exception as e:
