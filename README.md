@@ -87,11 +87,22 @@ uv run main.py
 ```
 *   **💡 Chế độ DEMO thông minh:** Nếu máy tính không cắm camera thật hoặc thiếu file cấu hình phần cứng, app sẽ tự động chuyển sang chế độ giả lập Webcam & giả lập AI predictions mà không gây crash, cho phép đội UI/UX làm việc độc lập 100%.
 
-### 2. Chạy Web Dashboard API (FastAPI)
+### 2. Chạy Web Dashboard (FastAPI)
+
+**Cách A — Native (dev):**
 ```bash
 uv run -m uvicorn src.web.app:app --reload --port 8000
 ```
-*   Mở trình duyệt truy cập: **`http://localhost:8000`** để theo dõi live stream và bảng lịch sử khuyết tật đa lớp từ xa.
+
+**Cách B — Docker (1 lệnh, khuyên dùng để deploy):**
+```bash
+docker compose up --build
+```
+*   Web là server headless nên đóng gói Docker rất gọn (image lean chỉ gồm dependency web). Models `.tflite` build sẵn trong image; `logs/`, `configs/`, `report/` mount ra host.
+*   **Lưu ý camera:** Docker Desktop trên Windows/Mac **không truy cập được USB webcam** → chỉnh `camera.source` trong `configs/settings.yaml` sang luồng mạng (IP/RTSP), hoặc chạy Linux + bỏ comment `devices: /dev/video0` trong `docker-compose.yml`. Không có camera thì dashboard vẫn hiển thị KPI/lịch sử từ log.
+*   Desktop GUI **không** đóng Docker (Tkinter + webcam + serial chạy native tốt hơn).
+
+*   Mở trình duyệt truy cập: **`http://localhost:8000`** để theo dõi live stream, KPI tổng hợp, phân bổ loại lỗi và lịch sử quét từ xa.
 
 ### 3. Chạy Kiểm Định Tích Hỏng Ngoại Tuyến (Testing Team)
 ```bash
@@ -103,7 +114,7 @@ uv run scripts/test_image_pipeline.py
 
 ## 🔬 Hướng Dẫn Tái Lập AI & Dataset từ Đầu (Reproduction)
 
-Để phục vụ bàn giao outsource hoặc đào tạo lại mô hình AI đa lớp đạt độ chính xác **93.12%** y hệt máy gốc nhờ hạt giống tĩnh (`RANDOM_SEED = 42`), bạn chỉ cần làm theo hướng dẫn từng bước chi tiết tại:
+Để phục vụ bàn giao outsource hoặc đào tạo lại mô hình AI đa lớp (Validation Accuracy **93.12%**, Test Accuracy thực tế của bản TFLite triển khai **89.09%** trên tập niêm phong 596 ảnh) y hệt máy gốc nhờ hạt giống tĩnh (`RANDOM_SEED = 42`), bạn chỉ cần làm theo hướng dẫn từng bước chi tiết tại:
 👉 **[REPRODUCTION_GUIDE.md](file:///d:/money/2-Comvis%20Box/comvis-box/REPRODUCTION_GUIDE.md)**
 
 ---

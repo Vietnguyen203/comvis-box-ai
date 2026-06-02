@@ -35,6 +35,19 @@ class InferenceEngine:
         self._load_model()
         self._load_multiclass_model()
 
+    def _preprocess(self, frame: np.ndarray) -> np.ndarray:
+        """Tiền xử lý chung cho cả model nhị phân lẫn đa lớp.
+
+        BGR (OpenCV) -> resize -> RGB -> float32 batch -> preprocess_input (MobileNetV2).
+        """
+        import cv2
+        from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
+
+        resized = cv2.resize(frame, self.input_size)
+        rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
+        batch = np.expand_dims(rgb.astype(np.float32), axis=0)
+        return preprocess_input(batch)
+
     def _load_model(self):
         """Nạp mô hình nhị phân chính (Binary model)"""
         try:
@@ -92,14 +105,8 @@ class InferenceEngine:
             return {"status": status, "confidence": conf, "bbox": None}
 
         try:
-            import cv2
-            from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
-
-            # Tiền xử lý
-            resized = cv2.resize(frame, self.input_size)
-            rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
-            batch = np.expand_dims(rgb.astype(np.float32), axis=0)
-            batch = preprocess_input(batch)
+            # Tiền xử lý dùng chung (BGR -> resize -> RGB -> MobileNetV2 preprocess_input)
+            batch = self._preprocess(frame)
 
             # Chạy suy luận
             if self.is_tflite:
@@ -122,12 +129,15 @@ class InferenceEngine:
             print(f"⚠️ Binary Inference error: {e}")
             return {"status": "ERROR", "confidence": 0.0, "bbox": None}
 
-    def predict_multiclass(self, frame: np.ndarray) -> dict:
+    def predict_multiclass(self, frame: np.ndarray, defect_only: bool = False) -> dict:
         """
         Dự đoán chi tiết dạng khuyết tật (Chạy bất đồng bộ/ngầm cho sản phẩm FAIL).
 
         Args:
             frame: Ảnh numpy hệ màu BGR từ OpenCV (HxWx3)
+            defect_only: Nếu True (chế độ Tier-2 trong Kiến trúc Kép), bỏ qua lớp "OK"
+                khi chọn nhãn — vì Tier-1 đã chốt FAIL trước khi gọi tới đây, nên Tier-2
+                chỉ cần trả lời "lỗi LOẠI gì", luôn cho ra một dạng khuyết tật cụ thể.
         Returns:
             dict: {
                 defect_type: "Crushed"|"Torn"|"Dirty"|"None",
@@ -151,14 +161,8 @@ class InferenceEngine:
             }
 
         try:
-            import cv2
-            from tensorflow.keras.applications.mobilenet_v2 import preprocess_input
-
-            # Tiền xử lý
-            resized = cv2.resize(frame, self.input_size)
-            rgb = cv2.cvtColor(resized, cv2.COLOR_BGR2RGB)
-            batch = np.expand_dims(rgb.astype(np.float32), axis=0)
-            batch = preprocess_input(batch)
+            # Tiền xử lý dùng chung (BGR -> resize -> RGB -> MobileNetV2 preprocess_input)
+            batch = self._preprocess(frame)
 
             # Chạy suy luận đa lớp
             if self.is_multiclass_tflite:
@@ -168,8 +172,15 @@ class InferenceEngine:
             else:
                 probabilities = self.multiclass_model.predict(batch, verbose=0)[0]
 
-            # Tìm nhãn có xác suất cao nhất
-            max_idx = int(np.argmax(probabilities))
+            # Tìm nhãn có xác suất cao nhất.
+            # Ở chế độ defect_only (Tier-2), che lớp "OK" để chỉ chọn trong các dạng lỗi thật.
+            if defect_only:
+                ok_idx = self.MULTICLASS_LABELS.index("OK")
+                masked = probabilities.copy()
+                masked[ok_idx] = -1.0
+                max_idx = int(np.argmax(masked))
+            else:
+                max_idx = int(np.argmax(probabilities))
             defect_type = self.MULTICLASS_LABELS[max_idx]
             confidence = float(probabilities[max_idx])
 

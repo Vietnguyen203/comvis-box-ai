@@ -1,0 +1,26 @@
+# Keep the Docker build context small and the image lean.
+.git/
+.venv/
+**/__pycache__/
+*.pyc
+*.pyo
+
+# Heavy / non-runtime assets
+data/
+logs/
+report/
+test_images/
+scripts/
+inspect_layers.py
+
+# Training-time model artifacts (only *.tflite are needed at runtime)
+models/*.h5
+models/*.keras
+models/*.pt
+
+# Docs / IDE / OS
+*.md
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

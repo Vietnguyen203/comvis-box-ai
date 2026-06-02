@@ -157,7 +157,7 @@ uv run scripts/train_multiclass.py
 ```
 *   **Mục đích:** Tiến hành huấn luyện mô hình đa lớp Transfer Learning kết hợp fine-tuning sâu base MobileNetV2 Softmax 4 đầu ra (với Cosine Learning Rate Decay, Label Smoothing và Early Stopping).
 *   **Kết quả mong đợi:** 
-    * Đạt độ chính xác Validation Accuracy khoảng **93.12%**.
+    * Đạt độ chính xác Validation Accuracy khoảng **93.12%** (model Keras lúc train). Sau khi nén TFLite và đánh giá trên tập Test niêm phong 596 ảnh, Test Accuracy thực tế là **89.09%** — xem `report/multiclass_official_metrics.json`.
     * Xuất file mô hình đa lớp gốc tại: `models/box_defect_model_multiclass.h5`
     * Sinh đồ thị học tập tại: `report/screenshots/multiclass/multiclass_training_curves.png`
     * Sinh ma trận nhầm lẫn 4x4 tại: `report/screenshots/multiclass/multiclass_confusion_matrix.png`
@@ -170,12 +170,20 @@ uv run scripts/compress_multiclass.py
 *   **Kết quả mong đợi:** 
     * Xuất file mô hình nén tại: `models/box_defect_model_multiclass_fp16.tflite` (dung lượng giảm từ **23.6 MB xuống còn 4.61 MB**).
 
-### 6️⃣ Kiểm tra liên hợp ngoại tuyến (Pipeline Offline Testing)
+### 6️⃣ Đánh giá chính thức mô hình Đa lớp trên tập Test niêm phong
+```powershell
+uv run scripts/evaluate_multiclass_tflite.py
+```
+*   **Mục đích:** Đo độ chính xác thực tế của mô hình TFLite đa lớp trên tập Test niêm phong 596 ảnh (`data/split_multiclass/test/`), sinh evidence cứng tương đương Tier-1.
+*   **Kết quả mong đợi:** **Test Accuracy ≈ 89.09%**; xuất `report/multiclass_official_metrics.json` và `report/screenshots/multiclass/multiclass_confusion_matrix_test.png`.
+
+### 7️⃣ Kiểm tra liên hợp ngoại tuyến (Pipeline Offline Testing)
 ```powershell
 uv run scripts/test_image_pipeline.py
+uv run scripts/test_pipeline_core.py
 ```
-*   **Mục đích:** Kiểm tra toàn bộ chuỗi xử lý liên hợp (ROI Crop ➔ Presence Sensor ➔ Box Gate ➔ TFLite Binary ➔ Async TFLite Multiclass Audit) trên tập 8 ảnh tĩnh của Test set.
-*   **Kết quả mong đợi:** Console in bảng kết quả chi tiết đạt tỷ lệ **8/8 PASS** và lưu tệp kết quả tại `report/image_pipeline_results.csv`.
+*   **Mục đích:** Kiểm tra toàn bộ chuỗi xử lý liên hợp (ROI Crop ➔ Presence Sensor ➔ Box Gate ➔ TFLite Binary ➔ Async TFLite Multiclass Audit) trên 8 ảnh tĩnh, và kiểm thử headless lõi `InspectionPipeline` (không cần TF).
+*   **Kết quả mong đợi:** `test_image_pipeline.py` đạt **8/8 PASS** (lưu `report/image_pipeline_results.csv`); `test_pipeline_core.py` đạt **3/3 PASS**.
 
 ---
 

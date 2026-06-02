@@ -1,0 +1,27 @@
+# ============================================================
+# Comvis Box AI — Web Dashboard
+# Run with:  docker compose up --build
+# Then open: http://localhost:8000
+# ============================================================
+services:
+  web:
+    build: .
+    image: comvis-box-web:latest
+    container_name: comvis-box-web
+    ports:
+      - "8000:8000"
+    volumes:
+      # Persist inspection logs and evidence images on the host
+      - ./logs:/app/logs
+      # Edit settings.yaml (e.g. camera.source) without rebuilding the image
+      - ./configs:/app/configs
+      # Excel reports exported from the dashboard land on the host
+      - ./report:/app/report
+    # --- Camera access (Linux host only) ---------------------------------
+    # USB webcam passthrough works on Linux. On Windows/Mac, Docker cannot
+    # access a USB webcam: instead point camera.source in settings.yaml to a
+    # network stream, e.g. "http://<ip>:<port>/video" (IP Webcam / RTSP).
+    # Uncomment the next two lines on a Linux host with a webcam at /dev/video0:
+    # devices:
+    #   - "/dev/video0:/dev/video0"
+    restart: unless-stopped

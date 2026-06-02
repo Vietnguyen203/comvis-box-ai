@@ -1,0 +1,12 @@
+# Lean dependency set for the Web Dashboard container only.
+# (Excludes GUI/training-only libs: customtkinter, matplotlib, seaborn,
+#  scikit-learn, tqdm, pillow — none are imported by the web runtime.)
+fastapi>=0.110.0
+uvicorn[standard]>=0.27.0
+opencv-python-headless>=4.8.0
+numpy>=1.24.0
+tensorflow>=2.13.0
+pandas>=2.0.0
+pyyaml>=6.0
+openpyxl>=3.1.0
+pyserial>=3.5

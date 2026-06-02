@@ -9,6 +9,7 @@ from typing import Iterator
 import cv2
 import numpy as np
 
+from src.core.inspection import InspectionPipeline, draw_hud
 from src.drivers.camera import CameraDriver
 from src.services.exporter import ExcelExporter
 from src.web.state import StateStore
@@ -17,19 +18,49 @@ from src.web.state import StateStore
 class WebInspectionPipeline:
     """Runtime wrapper used only by the web dashboard.
 
-    This class is intentionally separate from the Tkinter app. It gives the web
-    team a stable API surface without changing `src/ui/main_app.py`.
+    This class is intentionally separate from the Tkinter app, but it drives the
+    SAME headless ``InspectionPipeline`` core (crop -> presence -> BoxGate -> Tier-1
+    voting -> reject + async Tier-2 audit -> log) and the SAME ``draw_hud`` overlay,
+    so the AI behaviour shown on the web is identical to the desktop dashboard.
     """
 
     def __init__(self, config: dict, state: StateStore) -> None:
         self.config = config
         self.state = state
         self.camera: CameraDriver | None = None
+        self.inspection: InspectionPipeline | None = None
         self._last_frame = None
 
     @property
     def log_file(self) -> str:
         return self.config["system"]["log_file"]
+
+    def _ensure_inspection(self) -> None:
+        """Lazily build the shared core (loads TFLite models on first start only)."""
+        if self.inspection is not None:
+            return
+        # Imported lazily so that importing the FastAPI app does not pull in TensorFlow.
+        from src.core.inference import InferenceEngine
+        from src.services.logger import Logger
+        from src.drivers.gpio import GPIOHandler
+
+        engine = InferenceEngine(self.config["model"])
+        logger = Logger(self.config)
+        gpio = GPIOHandler(self.config)
+        self.inspection = InspectionPipeline(
+            self.config, engine, logger=logger, gpio=gpio,
+            event_callback=self._on_pipeline_event,
+        )
+
+    def _on_pipeline_event(self, event: str, data: dict) -> None:
+        """Pipeline emits this when a product is committed/audited (may be off-thread)."""
+        if event == "audit_complete":
+            self.state.update(
+                defect_type=data.get("defect_type"),
+                message=f"Defect logged: {data.get('product_id')} ({data.get('defect_type')})",
+            )
+        elif event == "product_logged":
+            self.state.update(message=f"OK logged: {data.get('product_id')}")
 
     def start(self) -> tuple[bool, str]:
         if self.camera is not None:
@@ -51,6 +82,8 @@ class WebInspectionPipeline:
             )
             return False, "cannot open camera"
 
+        self._ensure_inspection()
+        self.inspection.reset_runtime()
         self.camera = camera
         self.state.update(
             running=True,
@@ -59,7 +92,8 @@ class WebInspectionPipeline:
             gate_status=None,
             ai_status=None,
             confidence=None,
-            message="Web inspection pipeline started",
+            defect_type=None,
+            message="Web inspection pipeline started (shared InspectionPipeline core)",
         )
         return True, "started"
 
@@ -67,6 +101,8 @@ class WebInspectionPipeline:
         if self.camera is not None:
             self.camera.close()
             self.camera = None
+        if self.inspection is not None:
+            self.inspection.reset_runtime()
         self.state.update(
             running=False,
             status="STOPPED",
@@ -74,18 +110,22 @@ class WebInspectionPipeline:
             gate_status=None,
             ai_status=None,
             confidence=None,
+            defect_type=None,
             fps=0.0,
             message="Web inspection pipeline stopped",
         )
         return True, "stopped"
 
     def reset(self) -> tuple[bool, str]:
+        if self.inspection is not None:
+            self.inspection.reset_runtime()
         self.state.update(
             status="RUNNING" if self.camera is not None else "STOPPED",
             pipeline_state="WAITING" if self.camera is not None else None,
             gate_status=None,
             ai_status=None,
             confidence=None,
+            defect_type=None,
             avg_latency_ms=0.0,
             fps=0.0,
             message="Runtime state reset",
@@ -128,12 +168,19 @@ class WebInspectionPipeline:
         ok_count = sum(1 for item in records if item["result"] == "OK")
         fail_count = sum(1 for item in records if item["result"] == "FAIL")
         pass_rate = (ok_count / total * 100.0) if total else 0.0
+        # Aggregate the multiclass defect distribution so the web mirrors the desktop KPIs.
+        crushed = sum(1 for item in records if item.get("defect_type") == "Crushed")
+        torn = sum(1 for item in records if item.get("defect_type") == "Torn")
+        dirty = sum(1 for item in records if item.get("defect_type") == "Dirty")
         snapshot = self.state.snapshot()
         return {
             "total": total,
             "ok_count": ok_count,
             "fail_count": fail_count,
             "pass_rate": round(pass_rate, 2),
+            "crushed_count": crushed,
+            "torn_count": torn,
+            "dirty_count": dirty,
             "avg_latency_ms": round(float(snapshot.get("avg_latency_ms") or 0.0), 2),
             "fps": round(float(snapshot.get("fps") or 0.0), 2),
         }
@@ -141,7 +188,7 @@ class WebInspectionPipeline:
     def frame_generator(self) -> Iterator[bytes]:
         while True:
             start = time.perf_counter()
-            frame = self._read_frame_or_placeholder()
+            frame = self._read_and_process_frame()
             ok, buffer = cv2.imencode(".jpg", frame)
             if ok:
                 yield (
@@ -151,24 +198,41 @@ class WebInspectionPipeline:
                     + b"\r\n"
                 )
             elapsed = max(time.perf_counter() - start, 1e-6)
-            self.state.update(fps=1.0 / elapsed)
-            time.sleep(0.03)
+            # Cap the stream pace; the inference FPS is reported separately from pipeline stats.
+            time.sleep(max(0.0, 0.03 - elapsed))
 
-    def _read_frame_or_placeholder(self):
-        if self.camera is not None:
+    def _read_and_process_frame(self):
+        """Grab a camera frame, run the shared inspection core, draw the HUD, push live state."""
+        if self.camera is not None and self.inspection is not None:
             ok, frame = self.camera.read_frame()
             if ok and frame is not None:
+                result = self.inspection.process(frame)
+                draw_hud(frame, result)
+                self._publish_state(result)
                 self._last_frame = frame
-                self.state.update(
-                    status="RUNNING",
-                    pipeline_state="WAITING",
-                    message="Camera stream is active. AI integration for web pipeline is pending.",
-                )
                 return frame
 
         if self._last_frame is not None:
             return self._last_frame
+        return self._placeholder_frame()
 
+    def _publish_state(self, result: dict) -> None:
+        """Mirror the pipeline result into the shared StateStore for the JSON endpoints."""
+        state = result["state"]
+        gate = result.get("gate") or {}
+        snap = self.inspection.stats()
+        self.state.update(
+            status="RUNNING",
+            pipeline_state=state,
+            gate_status=gate.get("status"),
+            ai_status=state if state in ("OK", "FAIL") else None,
+            confidence=result.get("confidence"),
+            defect_type=result.get("display_defect"),
+            avg_latency_ms=round(snap["avg_latency_ms"], 2),
+            fps=round(snap["fps"], 2),
+        )
+
+    def _placeholder_frame(self):
         width = int(self.config.get("camera", {}).get("width", 1280))
         height = int(self.config.get("camera", {}).get("height", 720))
         frame = np.zeros((height, width, 3), dtype=np.uint8)

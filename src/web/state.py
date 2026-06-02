@@ -12,6 +12,7 @@ class RuntimeState:
     gate_status: str | None = None
     ai_status: str | None = None
     confidence: float | None = None
+    defect_type: str | None = None
     message: str = "Web backend is stopped"
     avg_latency_ms: float = 0.0
     fps: float = 0.0
