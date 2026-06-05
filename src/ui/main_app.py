@@ -59,6 +59,7 @@ class App(ctkinter.CTk):
 
         # Thống kê đã được pipeline khôi phục từ CSV trong __init__ của nó — chỉ cần vẽ lên UI.
         self._update_stats_ui()
+        self._restore_history_from_csv()
 
     def _build_ui(self):
         """Khởi tạo layout Dashboard Dark Mode Premium."""
@@ -83,14 +84,14 @@ class App(ctkinter.CTk):
         
         self.lbl_title = ctkinter.CTkLabel(
             header_frame, 
-            text="COMVIS BOX AI — GIÁM SÁT CHẤT LƯỢNG BĂNG TẢI", 
+            text="COMVIS BOX AI — CONVEYOR QUALITY INSPECTION", 
             font=ctkinter.CTkFont(size=18, weight="bold", family="Segoe UI")
         )
         self.lbl_title.pack(side="left", anchor="w")
         
         self.lbl_status_badge = ctkinter.CTkLabel(
             header_frame,
-            text="⏸️ HỆ THỐNG ĐANG TẠM DỪNG",
+            text="⏸️ SYSTEM PAUSED",
             font=ctkinter.CTkFont(size=12, weight="bold"),
             text_color="#FFA000",
             fg_color="#332200",
@@ -107,7 +108,7 @@ class App(ctkinter.CTk):
         video_outer_frame.grid_rowconfigure(0, weight=1)
         
         # Nhãn canvas chứa ảnh Camera
-        self.lbl_video = ctkinter.CTkLabel(video_outer_frame, text="Nhấn [Khởi Động Quét] để bật Camera Live", text_color="#55555A")
+        self.lbl_video = ctkinter.CTkLabel(video_outer_frame, text="Press [Start Scanning] to activate live feed", text_color="#55555A")
         self.lbl_video.grid(row=0, column=0, sticky="nsew")
         
         # Table Frame: Bảng Lịch sử Quét Gần Nhất
@@ -116,7 +117,7 @@ class App(ctkinter.CTk):
         
         lbl_hist_title = ctkinter.CTkLabel(
             history_frame,
-            text="📋 LỊCH SỬ QUÉT GẦN NHẤT",
+            text="📋 RECENT SCAN HISTORY",
             font=ctkinter.CTkFont(size=12, weight="bold")
         )
         lbl_hist_title.pack(anchor="w", padx=15, pady=8)
@@ -147,13 +148,13 @@ class App(ctkinter.CTk):
         stats_frame.grid_columnconfigure(1, weight=1)
         
         # Card 1: Tổng sản phẩm quét (Hàng 0, Cột 0)
-        self.card_total = self._create_stat_card(stats_frame, "TỔNG SẢN PHẨM QUÉT", "0", "#2196F3", 0, 0)
+        self.card_total = self._create_stat_card(stats_frame, "TOTAL SCANNED", "0", "#2196F3", 0, 0)
         # Card 2: Đạt chuẩn (OK) (Hàng 0, Cột 1)
-        self.card_ok = self._create_stat_card(stats_frame, "ĐẠT CHẤT LƯỢNG (OK)", "0 (100.0%)", "#4CAF50", 0, 1)
+        self.card_ok = self._create_stat_card(stats_frame, "ACCEPTED (OK)", "0 (100.0%)", "#4CAF50", 0, 1)
         # Card 3: Phát hiện lỗi (FAIL) (Hàng 1, Cột 0)
-        self.card_fail = self._create_stat_card(stats_frame, "PHÁT HIỆN LỖI (FAIL)", "0 (0.0%)", "#F44336", 1, 0)
+        self.card_fail = self._create_stat_card(stats_frame, "REJECTED (FAIL)", "0 (0.0%)", "#F44336", 1, 0)
         # Card 4: Hiệu năng phần cứng (Hàng 1, Cột 1)
-        self.card_perf = self._create_stat_card(stats_frame, "ĐỘ TRỄ SUY LUẬN AI", "0.00 ms (0 FPS)", "#9C27B0", 1, 1)
+        self.card_perf = self._create_stat_card(stats_frame, "AI LATENCY", "0.00 ms (0 FPS)", "#9C27B0", 1, 1)
         
         # 2. Khối Điều khiển & Cấu hình Model Info
         controls_frame = ctkinter.CTkFrame(right_panel, fg_color="#1E1E24", corner_radius=12)
@@ -163,7 +164,7 @@ class App(ctkinter.CTk):
         
         lbl_ctrl_title = ctkinter.CTkLabel(
             controls_frame, 
-            text="🎮 BẢNG ĐIỀU KHIỂN HỆ THỐNG", 
+            text="🎮 SYSTEM CONTROL PANEL", 
             font=ctkinter.CTkFont(size=12, weight="bold")
         )
         lbl_ctrl_title.grid(row=0, column=0, columnspan=2, padx=15, pady=10, sticky="w")
@@ -171,7 +172,7 @@ class App(ctkinter.CTk):
         # Các nút bấm
         self.btn_start = ctkinter.CTkButton(
             controls_frame, 
-            text="▶️ KHỞI ĐỘNG QUÉT", 
+            text="▶️ START SCANNING", 
             fg_color="#2E7D32", 
             hover_color="#1B5E20",
             font=ctkinter.CTkFont(size=11, weight="bold"),
@@ -181,7 +182,7 @@ class App(ctkinter.CTk):
         
         self.btn_stop = ctkinter.CTkButton(
             controls_frame, 
-            text="⏸️ TẠM DỪNG QUÉT", 
+            text="⏸️ PAUSE SCANNING", 
             fg_color="#B71C1C", 
             hover_color="#7F0000",
             state="disabled",
@@ -192,7 +193,7 @@ class App(ctkinter.CTk):
         
         self.btn_export = ctkinter.CTkButton(
             controls_frame, 
-            text="📊 XUẤT BÁO CÁO EXCEL", 
+            text="📊 EXPORT EXCEL REPORT", 
             fg_color="#1565C0", 
             hover_color="#0D47A1",
             font=ctkinter.CTkFont(size=11, weight="bold"),
@@ -202,7 +203,7 @@ class App(ctkinter.CTk):
         
         self.btn_inject_fail = ctkinter.CTkButton(
             controls_frame, 
-            text="🚨 GIẢ LẬP LỖI", 
+            text="🚨 INJECT DEFECT", 
             fg_color="#E65100", 
             hover_color="#B33F00",
             font=ctkinter.CTkFont(size=11, weight="bold"),
@@ -213,7 +214,7 @@ class App(ctkinter.CTk):
         # Nút Reset Hệ Thống
         self.btn_reset = ctkinter.CTkButton(
             controls_frame, 
-            text="🔄 RESET HỆ THỐNG", 
+            text="🔄 RESET SYSTEM", 
             fg_color="#37474F", 
             hover_color="#263238",
             font=ctkinter.CTkFont(size=11, weight="bold"),
@@ -233,7 +234,7 @@ class App(ctkinter.CTk):
         # Phân bổ khuyết tật đa lớp (Phần mở rộng Giai đoạn 4)
         self.lbl_defect_dist_title = ctkinter.CTkLabel(
             controls_frame,
-            text="📊 THỐNG KÊ PHÂN BỔ KHUYẾT TẬT",
+            text="📊 DEFECT DISTRIBUTION STATISTICS",
             font=ctkinter.CTkFont(size=11, weight="bold")
         )
         self.lbl_defect_dist_title.grid(row=5, column=0, columnspan=2, padx=15, pady=(5, 2), sticky="w")
@@ -291,9 +292,50 @@ class App(ctkinter.CTk):
                 self.lbl_model_info.configure(text=info_text)
                 print(f"✅ Nạp thông tin AI chính thức từ file tflite_official_metrics.json thành công!")
             else:
-                self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Cấu hình: configs/settings.yaml")
+                self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Config: configs/settings.yaml")
         except Exception as e:
-            self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Cấu hình: configs/settings.yaml")
+            self.lbl_model_info.configure(text="🤖 AI Model: TFLite Float16 | Config: configs/settings.yaml")
+
+    def _restore_history_from_csv(self):
+        """Khôi phục 5 bản ghi quét gần nhất từ file CSV để hiển thị lên bảng UI."""
+        if not os.path.exists(self.logger.log_file):
+            return
+        try:
+            import csv
+            rows = []
+            with open(self.logger.log_file, "r", newline="", encoding="utf-8") as f:
+                reader = csv.DictReader(f)
+                for row in reader:
+                    rows.append(row)
+            # Lấy 5 dòng cuối cùng
+            recent_rows = rows[-5:]
+            # Đảo ngược thứ tự để dòng mới nhất lên đầu
+            for row in reversed(recent_rows):
+                dt_str = row.get("timestamp", "")
+                try:
+                    dt = datetime.strptime(dt_str, "%Y-%m-%d %H:%M:%S")
+                    ts = dt.strftime("%H:%M:%S")
+                except ValueError:
+                    ts = dt_str.split()[-1] if len(dt_str.split()) > 1 else dt_str
+                
+                res = row.get("result", "")
+                dtype = row.get("defect_type", "None")
+                status = f"FAIL ({dtype})" if (res == "FAIL" and dtype != "None") else res
+                
+                try:
+                    conf = float(row.get("confidence", 1.0))
+                except ValueError:
+                    conf = 1.0
+                
+                self.history_data.append({
+                    "time": ts,
+                    "id": row.get("product_id", ""),
+                    "result": status,
+                    "conf": f"{conf*100:.2f}%"
+                })
+            self._update_history_ui_table()
+        except Exception as e:
+            print(f"[WARNING] Khong the khoi phuc lich su UI tu CSV: {e}")
 
     def _start_scanning(self):
         """Khởi động luồng đọc camera và quét sản phẩm."""
@@ -304,14 +346,14 @@ class App(ctkinter.CTk):
                 self.btn_start.configure(state="disabled")
                 self.btn_stop.configure(state="normal")
                 self.lbl_status_badge.configure(
-                    text="🟢 BĂNG TẢI HOẠT ĐỘNG - ĐANG QUÉT",
+                    text="🟢 ACTIVE - INSPECTING CONVEYOR",
                     text_color="#4CAF50",
                     fg_color="#0A2F0A"
                 )
                 # Kích hoạt vòng lặp cập nhật frame camera
                 self._update_video_feed()
             else:
-                messagebox.showerror("Lỗi Camera", "Không kết nối được Camera! Vui lòng kiểm tra lại kết nối thiết bị phần cứng hoặc nguồn Video (source) trong configs/settings.yaml.")
+                messagebox.showerror("Camera Error", "Cannot connect to Camera! Please check device connections or 'source' in configs/settings.yaml.")
 
     def _stop_scanning(self):
         """Tạm dừng quét sản phẩm."""
@@ -322,11 +364,11 @@ class App(ctkinter.CTk):
             self.btn_start.configure(state="normal")
             self.btn_stop.configure(state="disabled")
             self.lbl_status_badge.configure(
-                text="⏸️ HỆ THỐNG ĐANG TẠM DỪNG",
+                text="⏸️ SYSTEM PAUSED",
                 text_color="#FFA000",
                 fg_color="#332200"
             )
-            self.lbl_video.configure(image="", text="Nhấn [Khởi Động Quét] để bật Camera Live", text_color="#55555A")
+            self.lbl_video.configure(image="", text="Press [Start Scanning] to activate live feed", text_color="#55555A")
 
     def _update_video_feed(self):
         """Vòng lặp đọc frame từ Camera, gọi lõi kiểm định và vẽ HUD."""
@@ -351,17 +393,17 @@ class App(ctkinter.CTk):
         if state in ("WAITING", "OBJECT_TOO_SMALL"):
             self.card_perf.configure(text="AI idle (0 FPS)")
             self.lbl_status_badge.configure(
-                text="⏳ ĐANG CHỜ SẢN PHẨM", text_color="#B0BEC5", fg_color="#263238"
+                text="⏳ WAITING FOR PRODUCT", text_color="#B0BEC5", fg_color="#263238"
             )
         elif state == "GATED":
             self.card_perf.configure(text="AI gated (0 FPS)")
             self.lbl_status_badge.configure(
-                text="⚠️ VẬT THỂ KHÔNG HỢP LỆ", text_color="#FFB74D", fg_color="#3A2600"
+                text="⚠️ INVALID OBJECT (GATED)", text_color="#FFB74D", fg_color="#3A2600"
             )
         else:  # OK / FAIL
             self.card_perf.configure(text=f"{result['avg_latency_ms']:.2f} ms ({result['fps']:.1f} FPS)")
             self.lbl_status_badge.configure(
-                text="🟢 ĐANG KIỂM TRA SẢN PHẨM", text_color="#4CAF50", fg_color="#0A2F0A"
+                text="🟢 INSPECTING PRODUCT", text_color="#4CAF50", fg_color="#0A2F0A"
             )
         self._update_stats_ui()
 
@@ -428,11 +470,11 @@ class App(ctkinter.CTk):
         self.txt_history.delete("1.0", tk.END)
         
         # Header cột
-        self.txt_history.insert(tk.END, f"{'THỜI GIAN':<12} | {'MÃ SẢN PHẨM':<15} | {'KẾT QUẢ':<10} | {'ĐỘ TIN CẬY AI':<15}\n")
+        self.txt_history.insert(tk.END, f"{'TIME':<12} | {'PRODUCT ID':<15} | {'RESULT':<10} | {'AI CONFIDENCE':<15}\n")
         self.txt_history.insert(tk.END, "-" * 60 + "\n")
         
         if not self.history_data:
-            self.txt_history.insert(tk.END, "\n               Chưa có dữ liệu sản phẩm được quét.\n")
+            self.txt_history.insert(tk.END, "\n               No products scanned yet.\n")
         else:
             for item in self.history_data:
                 res_str = f"🚨 {item['result']}" if item["result"] == "FAIL" else f"✅ {item['result']}"
@@ -465,15 +507,15 @@ class App(ctkinter.CTk):
         if success:
             # Tạo popup thông báo đẹp mắt
             dialog = ctkinter.CTkLabel(self, text="") # Dùng để trỏ thông báo
-            messagebox.showinfo("Thành Công", f"Đã xuất báo cáo Excel thành công tại:\n{export_path}")
+            messagebox.showinfo("Success", f"Excel report exported successfully at:\n{export_path}")
         else:
-            messagebox.showerror("Thất Bại", "Không xuất được báo cáo! Vui lòng chạy quét để có dữ liệu lịch sử quét trước.")
+            messagebox.showerror("Failed", "Failed to export report! Please run scanning first to generate historical records.")
         
     def _reset_system(self):
         """Xóa toàn bộ lịch sử quét, reset bộ đếm và làm sạch file log CSV."""
         confirm = messagebox.askyesno(
-            "Xác Nhận Reset", 
-            "Bạn có chắc chắn muốn reset toàn bộ số liệu thống kê và xóa tất cả lịch sử quét (bao gồm cả file log CSV và ảnh lỗi) không?"
+            "Confirm Reset", 
+            "Are you sure you want to reset all statistics and clear all scan logs (including CSV history and images)?"
         )
         if confirm:
             # 1. Reset bộ đếm & trạng thái runtime trong lõi pipeline
@@ -501,9 +543,9 @@ class App(ctkinter.CTk):
                         shutil.rmtree(img_dir)
                         os.makedirs(img_dir, exist_ok=True)
                 
-                messagebox.showinfo("Thành Công", "Hệ thống đã được reset sạch sẽ về trạng thái ban đầu!")
+                messagebox.showinfo("Success", "System statistics and logs have been reset successfully!")
             except Exception as e:
-                messagebox.showerror("Lỗi", f"Không thể xóa tệp tin log: {e}")
+                messagebox.showerror("Error", f"Failed to clear log files: {e}")
 
     def run(self):
         """Chạy ứng dụng chính."""
